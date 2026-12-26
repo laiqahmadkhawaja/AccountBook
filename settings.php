@@ -8,6 +8,8 @@ require_once __DIR__ . '/includes/auth.php';
 $pdo = get_db();
 require_pin_auth($pdo);
 
+$showHybridDb = is_feature_visible($pdo, 'hybrid_db_settings');
+
 $saved = false;
 $pinMsg = '';
 $pinErr = '';
@@ -42,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pinMsg = 'PIN protection settings saved!';
         }
-    } elseif ($formType === 'db_config') {
+    } elseif ($showHybridDb && $formType === 'db_config') {
         $newCfg = [
             'mode' => in_array($_POST['mode'] ?? 'auto', ['auto', 'mysql', 'sqlite'], true) ? $_POST['mode'] : 'auto',
             'mysql_host' => trim((string) ($_POST['mysql_host'] ?? '127.0.0.1')),
@@ -60,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $e) {
             $dbErr = 'MySQL connection failed: ' . $e->getMessage();
         }
-    } elseif ($formType === 'sync_db') {
+    } elseif ($showHybridDb && $formType === 'sync_db') {
         $direction = $_POST['direction'] ?? '';
         $cfg = get_db_config();
         try {
@@ -81,8 +83,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $settings = get_settings($pdo);
 $pinEnabled = is_pin_enabled($pdo);
-$dbConfig = get_db_config();
-$activeDriver = strtoupper(get_active_db_driver($pdo));
+$dbConfig = $showHybridDb ? get_db_config() : [];
+$activeDriver = $showHybridDb ? strtoupper(get_active_db_driver($pdo)) : '';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -98,7 +100,7 @@ $activeDriver = strtoupper(get_active_db_driver($pdo));
         <div class="brand-icon">AB</div>
         <div>
             <div class="brand-title"><?= e($settings['company_name']) ?></div>
-            <div class="brand-sub">Business, PIN &amp; Hybrid Database Settings</div>
+            <div class="brand-sub">Business, Bill Header &amp; PIN Settings</div>
         </div>
     </div>
     <div class="topbar-controls">
@@ -126,18 +128,19 @@ $activeDriver = strtoupper(get_active_db_driver($pdo));
         </div>
     <?php endif; ?>
 
-    <?php if ($dbMsg !== ''): ?>
+    <?php if ($showHybridDb && $dbMsg !== ''): ?>
         <div style="background: var(--success-soft); color: var(--success); padding: 0.85rem 1rem; border-radius: 10px; margin-bottom: 1rem; font-weight: 600;">
             <?= e($dbMsg) ?>
         </div>
     <?php endif; ?>
 
-    <?php if ($dbErr !== ''): ?>
+    <?php if ($showHybridDb && $dbErr !== ''): ?>
         <div style="background: var(--danger-soft); color: var(--danger); padding: 0.85rem 1rem; border-radius: 10px; margin-bottom: 1rem; font-weight: 600;">
             <?= e($dbErr) ?>
         </div>
     <?php endif; ?>
 
+    <?php if ($showHybridDb): ?>
     <section class="card">
         <div class="card-header">
             <h2 class="card-title">Hybrid Database (MySQL + SQLite)</h2>
@@ -204,6 +207,7 @@ $activeDriver = strtoupper(get_active_db_driver($pdo));
             </div>
         </div>
     </section>
+    <?php endif; ?>
 
     <section class="card">
         <div class="card-header">

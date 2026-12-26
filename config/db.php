@@ -59,7 +59,7 @@ function init_sqlite_pdo(bool $runSeed = true): PDO
 
     run_migrations($pdo, $dbDir . DIRECTORY_SEPARATOR . 'migrations');
 
-    if ($runSeed && ($isNew || (int) $pdo->query('SELECT COUNT(*) FROM parties')->fetchColumn() === 0)) {
+    if ($runSeed && ($isNew || should_seed_initial_data($pdo))) {
         seed_initial_data($pdo);
     }
 
@@ -89,7 +89,7 @@ function init_mysql_pdo(array $cfg, bool $runSeed = true): PDO
     $dbDir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'database';
     run_migrations($pdo, $dbDir . DIRECTORY_SEPARATOR . 'migrations');
 
-    if ($runSeed && (int) $pdo->query('SELECT COUNT(*) FROM parties')->fetchColumn() === 0) {
+    if ($runSeed && should_seed_initial_data($pdo)) {
         seed_initial_data($pdo);
     }
 
@@ -127,6 +127,16 @@ function get_db(): PDO
         $pdo = init_sqlite_pdo(true);
         return $pdo;
     }
+}
+
+function should_seed_initial_data(PDO $pdo): bool
+{
+    $stmt = $pdo->prepare("SELECT `value` FROM settings WHERE `key` = 'initial_seed_done' LIMIT 1");
+    $stmt->execute();
+    if ($stmt->fetchColumn() === '1') {
+        return false;
+    }
+    return (int) $pdo->query('SELECT COUNT(*) FROM parties')->fetchColumn() === 0;
 }
 
 function get_active_db_driver(PDO $pdo): string
@@ -256,6 +266,7 @@ function seed_initial_data(PDO $pdo): void
         'company_phone' => '+92 300 0000000',
         'company_address' => 'Main Mandi Road, Punjab, Pakistan',
         'currency_symbol' => 'Rs.',
+        'initial_seed_done' => '1',
     ];
 
     $setSql = $driver === 'mysql'

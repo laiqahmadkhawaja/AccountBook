@@ -78,6 +78,7 @@ $queryStr = http_build_query(array_filter([
 
         <button type="button" id="btnNewParty" class="btn btn-primary">+ New Party</button>
         <a href="accounts.php" class="btn btn-primary" style="background: var(--accent);">Bank &amp; Cash Accounts</a>
+        <a href="closing_sheet.php" class="btn btn-secondary">Closing Sheet</a>
         <a href="print_ledger.php?<?= e($queryStr) ?>" target="_blank" class="btn btn-secondary">Print Ledger</a>
         <a href="export.php?<?= e($queryStr) ?>" class="btn btn-secondary">Export Excel</a>
         <a href="settings.php" class="btn btn-secondary">Settings</a>

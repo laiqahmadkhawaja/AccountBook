@@ -126,6 +126,7 @@ $printQuery = http_build_query(array_filter([
 
     <div class="topbar-controls">
         <a href="index.php" class="btn btn-secondary">&larr; Party Ledger</a>
+        <a href="closing_sheet.php" class="btn btn-secondary">Closing Sheet</a>
         <button type="button" id="btnAddAccount" class="btn btn-primary">+ Add Account</button>
         <?php if ($account): ?>
             <button type="button" id="btnEditAccount" class="btn btn-secondary" data-account='<?= e(json_encode($account)) ?>'>Edit Account</button>

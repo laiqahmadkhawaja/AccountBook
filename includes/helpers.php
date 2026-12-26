@@ -104,6 +104,7 @@ function get_ledger_with_balances(PDO $pdo, int $partyId, array $filters = []): 
             'entries' => [],
             'summary' => [
                 'opening_balance' => 0.0,
+                'period_opening_balance' => 0.0,
                 'total_mall' => 0.0,
                 'total_payment' => 0.0,
                 'total_weight' => 0.0,
@@ -216,6 +217,7 @@ function get_account_statement(PDO $pdo, int $accountId, array $filters = []): a
             'transactions' => [],
             'summary' => [
                 'opening_balance' => 0.0,
+                'period_opening_balance' => 0.0,
                 'total_in' => 0.0,
                 'total_out' => 0.0,
                 'closing_balance' => 0.0,
@@ -347,4 +349,139 @@ function get_all_accounts_summary(PDO $pdo): array
         $result[] = $acc;
     }
     return $result;
+}
+
+function is_feature_visible(PDO $pdo, string $featureKey): bool
+{
+    try {
+        $stmt = $pdo->prepare('SELECT visibility FROM system_features WHERE feature_key = :k LIMIT 1');
+        $stmt->execute([':k' => $featureKey]);
+        return $stmt->fetchColumn() === 'show';
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/**
+ * Computes a complete Day-End Closing Sheet for a given ISO date (Y-m-d).
+ */
+function get_day_closing_sheet(PDO $pdo, string $isoDate): array
+{
+    // 1. All parties & their balances up to $isoDate
+    $parties = get_parties($pdo);
+    $partySummaries = [];
+    $totalReceivable = 0.0;
+
+    $stmtPartyEntries = $pdo->prepare('
+        SELECT entry_date, entry_type, weight_kg, mall_amount, payment_amount
+        FROM ledger_entries
+        WHERE party_id = :pid AND entry_date <= :dt
+        ORDER BY entry_date ASC, id ASC
+    ');
+
+    $todayMallTotal = 0.0;
+    $todayWeightTotal = 0.0;
+    $todayPartyPaymentTotal = 0.0;
+
+    foreach ($parties as $p) {
+        $stmtPartyEntries->execute([':pid' => $p['id'], ':dt' => $isoDate]);
+        $rows = $stmtPartyEntries->fetchAll();
+
+        $closing = (float) $p['opening_balance'];
+        $dayMall = 0.0;
+        $dayWeight = 0.0;
+        $dayPay = 0.0;
+
+        foreach ($rows as $r) {
+            $mall = (float) $r['mall_amount'];
+            $pay = (float) $r['payment_amount'];
+            $closing += $mall - $pay;
+            if ($r['entry_date'] === $isoDate) {
+                $dayMall += $mall;
+                $dayWeight += (float) $r['weight_kg'];
+                $dayPay += $pay;
+            }
+        }
+
+        $todayMallTotal += $dayMall;
+        $todayWeightTotal += $dayWeight;
+        $todayPartyPaymentTotal += $dayPay;
+        $totalReceivable += $closing;
+
+        $partySummaries[] = [
+            'id' => (int) $p['id'],
+            'name' => $p['name'],
+            'day_weight' => $dayWeight,
+            'day_mall' => $dayMall,
+            'day_payment' => $dayPay,
+            'closing_balance' => $closing,
+        ];
+    }
+
+    // 2. Detailed Mall & Payment entries for $isoDate
+    $stmtDayEntries = $pdo->prepare('
+        SELECT le.*, p.name AS party_name
+        FROM ledger_entries le
+        INNER JOIN parties p ON p.id = le.party_id
+        WHERE le.entry_date = :dt
+        ORDER BY le.id ASC
+    ');
+    $stmtDayEntries->execute([':dt' => $isoDate]);
+    $dayEntries = $stmtDayEntries->fetchAll();
+
+    // 3. Accounts Day-End Summary (Opening of day, Today In, Today Out, Closing of day)
+    $accounts = get_accounts($pdo);
+    $accountSummaries = [];
+    $totalAccOpening = 0.0;
+    $totalAccIn = 0.0;
+    $totalAccOut = 0.0;
+    $totalAccClosing = 0.0;
+
+    foreach ($accounts as $acc) {
+        $stmt = get_account_statement($pdo, (int) $acc['id'], ['date_from' => $isoDate, 'date_to' => $isoDate]);
+        $s = $stmt['summary'];
+        $totalAccOpening += $s['period_opening_balance'];
+        $totalAccIn += $s['total_in'];
+        $totalAccOut += $s['total_out'];
+        $totalAccClosing += $s['closing_balance'];
+
+        $accountSummaries[] = [
+            'id' => (int) $acc['id'],
+            'name' => $acc['name'],
+            'account_type' => $acc['account_type'],
+            'day_opening' => $s['period_opening_balance'],
+            'day_in' => $s['total_in'],
+            'day_out' => $s['total_out'],
+            'day_closing' => $s['closing_balance'],
+        ];
+    }
+
+    // 4. Manual account transactions on $isoDate
+    $stmtManual = $pdo->prepare('
+        SELECT atx.*, a.name AS account_name
+        FROM account_transactions atx
+        INNER JOIN accounts a ON a.id = atx.account_id
+        WHERE atx.tx_date = :dt
+        ORDER BY atx.id ASC
+    ');
+    $stmtManual->execute([':dt' => $isoDate]);
+    $manualTx = $stmtManual->fetchAll();
+
+    return [
+        'date' => $isoDate,
+        'totals' => [
+            'today_mall' => $todayMallTotal,
+            'today_weight' => $todayWeightTotal,
+            'today_party_payment' => $todayPartyPaymentTotal,
+            'total_receivable' => $totalReceivable,
+            'acc_opening' => $totalAccOpening,
+            'acc_in' => $totalAccIn,
+            'acc_out' => $totalAccOut,
+            'acc_closing' => $totalAccClosing,
+        ],
+        'parties' => $partySummaries,
+        'day_entries' => $dayEntries,
+        'accounts' => $accountSummaries,
+        'manual_tx' => $manualTx,
+    ];
 }
