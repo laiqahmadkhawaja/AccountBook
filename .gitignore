@@ -1,0 +1,4 @@
+database/*.sqlite*
+database/db_config.json
+.DS_Store
+Thumbs.db
