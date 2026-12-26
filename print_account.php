@@ -22,6 +22,16 @@ $account = $statement['account'];
 $transactions = $statement['transactions'];
 $summary = $statement['summary'];
 $currency = $settings['currency_symbol'] ?: 'Rs.';
+$paperSize = in_array(strtoupper((string) ($_GET['size'] ?? '')), ['A4', 'A5'], true)
+    ? strtoupper((string) $_GET['size'])
+    : (($settings['print_paper_size'] ?? 'A4') === 'A5' ? 'A5' : 'A4');
+$baseQs = http_build_query(array_filter([
+    'account_id' => $accountId,
+    'date_from' => $filters['date_from'],
+    'date_to' => $filters['date_to'],
+    'tx_type' => $filters['tx_type'],
+    'q' => $filters['q'],
+]));
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -41,13 +51,24 @@ $currency = $settings['currency_symbol'] ?: 'Rs.';
         th, td { border: 1px solid #cbd5e1; padding: 0.45rem 0.6rem; }
         th { background: #f1f5f9; text-align: left; font-weight: 700; }
         .num { text-align: right; font-variant-numeric: tabular-nums; }
-        @media print { body { background: #fff; padding: 0; } .toolbar { display: none; } .sheet { border: none; padding: 0; } }
+        .btn-active { background: #1e293b; color: #fff; border-color: #1e293b; }
+        @page { size: <?= $paperSize ?> portrait; margin: <?= $paperSize === 'A5' ? '6mm' : '10mm' ?>; }
+        body.paper-a5 .toolbar, body.paper-a5 .sheet { max-width: 560px; }
+        body.paper-a5 .sheet { padding: 1rem; }
+        body.paper-a5 h1 { font-size: 1.05rem; }
+        body.paper-a5 table { font-size: 0.72rem; }
+        body.paper-a5 th, body.paper-a5 td { padding: 0.28rem 0.35rem; }
+        @media print { body { background: #fff; padding: 0; color: #000 !important; } .sheet, .sheet * { color: #000 !important; border-color: #000 !important; } .toolbar { display: none; } .sheet { border: none; padding: 0; } }
     </style>
 </head>
-<body>
+<body class="paper-<?= strtolower($paperSize) ?>">
 <div class="toolbar">
     <a href="accounts.php?account_id=<?= $accountId ?>" class="btn">&larr; Back</a>
-    <button onclick="window.print()" class="btn btn-primary">Print Statement</button>
+    <div style="display: flex; gap: 0.4rem;">
+        <a href="print_account.php?<?= e($baseQs) ?>&size=A4" class="btn <?= $paperSize === 'A4' ? 'btn-active' : '' ?>">A4</a>
+        <a href="print_account.php?<?= e($baseQs) ?>&size=A5" class="btn <?= $paperSize === 'A5' ? 'btn-active' : '' ?>">A5</a>
+        <button onclick="window.print()" class="btn btn-primary">Print Statement (<?= $paperSize ?>)</button>
+    </div>
 </div>
 <div class="sheet">
     <div class="header">

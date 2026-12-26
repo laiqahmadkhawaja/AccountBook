@@ -24,6 +24,9 @@ $todayDmy = date('d-m-Y');
 
 $sheet = get_day_closing_sheet($pdo, $isoDate);
 $totals = $sheet['totals'];
+$paperSize = in_array(strtoupper((string) ($_GET['size'] ?? '')), ['A4', 'A5'], true)
+    ? strtoupper((string) $_GET['size'])
+    : (($settings['print_paper_size'] ?? 'A4') === 'A5' ? 'A5' : 'A4');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -35,6 +38,23 @@ $totals = $sheet['totals'];
     <style>
         .print-only-header {
             display: none;
+        }
+        @page {
+            size: <?= $paperSize ?> portrait;
+            margin: <?= $paperSize === 'A5' ? '6mm' : '10mm' ?>;
+        }
+        body.paper-a5 .container {
+            max-width: 600px;
+        }
+        body.paper-a5 table.ledger-table {
+            font-size: 0.72rem;
+        }
+        body.paper-a5 table.ledger-table th,
+        body.paper-a5 table.ledger-table td {
+            padding: 0.3rem 0.4rem;
+        }
+        body.paper-a5 .kpi-value {
+            font-size: 1.15rem;
         }
         @media print {
             body {
@@ -76,7 +96,7 @@ $totals = $sheet['totals'];
         }
     </style>
 </head>
-<body>
+<body class="paper-<?= strtolower($paperSize) ?>">
 
 <header class="topbar">
     <div class="brand">
@@ -90,7 +110,9 @@ $totals = $sheet['totals'];
     <div class="topbar-controls">
         <a href="index.php" class="btn btn-secondary">&larr; Party Ledger</a>
         <a href="accounts.php" class="btn btn-secondary">Bank &amp; Cash Accounts</a>
-        <button type="button" onclick="window.print()" class="btn btn-primary">Print Closing Sheet</button>
+        <a href="closing_sheet.php?date=<?= e(format_date_display($isoDate)) ?>&size=A4" class="btn <?= $paperSize === 'A4' ? 'btn-primary' : 'btn-secondary' ?>">A4</a>
+        <a href="closing_sheet.php?date=<?= e(format_date_display($isoDate)) ?>&size=A5" class="btn <?= $paperSize === 'A5' ? 'btn-primary' : 'btn-secondary' ?>">A5</a>
+        <button type="button" onclick="window.print()" class="btn btn-primary">Print Closing Sheet (<?= $paperSize ?>)</button>
         <a href="logout.php" class="btn btn-danger-soft">Lock</a>
     </div>
 </header>

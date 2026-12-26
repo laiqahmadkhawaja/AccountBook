@@ -20,9 +20,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $formType = $_POST['form_type'] ?? 'company';
 
     if ($formType === 'company') {
-        $allowed = ['company_name', 'company_tagline', 'company_phone', 'company_address', 'currency_symbol'];
+        $allowed = ['company_name', 'company_tagline', 'company_phone', 'company_address', 'currency_symbol', 'print_paper_size'];
         foreach ($allowed as $key) {
-            upsert_setting($pdo, $key, trim((string) ($_POST[$key] ?? '')));
+            $val = trim((string) ($_POST[$key] ?? ''));
+            if ($key === 'print_paper_size' && !in_array($val, ['A4', 'A5', 'THERMAL'], true)) {
+                $val = 'A4';
+            }
+            upsert_setting($pdo, $key, $val);
         }
         $saved = true;
     } elseif ($formType === 'pin') {
@@ -232,9 +236,19 @@ $activeDriver = $showHybridDb ? strtoupper(get_active_db_driver($pdo)) : '';
                     <label for="company_address">Address</label>
                     <input type="text" id="company_address" name="company_address" class="form-control" value="<?= e($settings['company_address']) ?>">
                 </div>
-                <div class="form-group">
-                    <label for="currency_symbol">Currency Symbol</label>
-                    <input type="text" id="currency_symbol" name="currency_symbol" class="form-control" value="<?= e($settings['currency_symbol']) ?>">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="currency_symbol">Currency Symbol</label>
+                        <input type="text" id="currency_symbol" name="currency_symbol" class="form-control" value="<?= e($settings['currency_symbol']) ?>">
+                    </div>
+                    <div class="form-group">
+                        <label for="print_paper_size">Default Print Paper Size (Bills &amp; Sheets)</label>
+                        <select id="print_paper_size" name="print_paper_size" class="form-control">
+                            <option value="A4" <?= ($settings['print_paper_size'] ?? 'A4') === 'A4' ? 'selected' : '' ?>>A4 (Full Page — 210 &times; 297 mm)</option>
+                            <option value="A5" <?= ($settings['print_paper_size'] ?? 'A4') === 'A5' ? 'selected' : '' ?>>A5 (Half Page — 148 &times; 210 mm)</option>
+                            <option value="THERMAL" <?= ($settings['print_paper_size'] ?? 'A4') === 'THERMAL' ? 'selected' : '' ?>>Thermal (80mm POS Receipt)</option>
+                        </select>
+                    </div>
                 </div>
                 <div>
                     <button type="submit" class="btn btn-primary">Save Company Settings</button>

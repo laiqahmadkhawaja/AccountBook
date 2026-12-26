@@ -51,6 +51,8 @@ function get_settings(PDO $pdo): array
         'company_phone' => '',
         'company_address' => '',
         'currency_symbol' => 'Rs.',
+        'print_paper_size' => 'A4',
+        'thermal_width_mm' => '80',
     ];
     foreach ($rows as $row) {
         $settings[$row['key']] = $row['value'];
