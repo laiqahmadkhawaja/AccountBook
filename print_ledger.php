@@ -111,14 +111,27 @@ $baseQs = http_build_query(array_filter([
     </style>
 </head>
 <body class="paper-<?= strtolower($paperSize) ?>">
-<div class="toolbar">
+<div class="toolbar no-print">
     <a href="index.php?party_id=<?= $partyId ?>" class="btn">&larr; Back</a>
-    <div style="display: flex; gap: 0.4rem;">
+    <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
         <a href="print_ledger.php?<?= e($baseQs) ?>&size=A4" class="btn <?= $paperSize === 'A4' ? 'btn-active' : '' ?>">A4</a>
         <a href="print_ledger.php?<?= e($baseQs) ?>&size=A5" class="btn <?= $paperSize === 'A5' ? 'btn-active' : '' ?>">A5</a>
-        <button onclick="window.print()" class="btn btn-primary">Print Statement (<?= $paperSize ?>)</button>
+        <button type="button" onclick="nativeLedgerExport('downloadPdf')" class="btn btn-primary">Download PDF</button>
+        <button type="button" onclick="nativeLedgerExport('sharePdf')" class="btn">Share PDF</button>
+        <button type="button" onclick="nativeLedgerExport('shareImage')" class="btn">Share Image</button>
+        <button type="button" onclick="window.print()" class="btn">Print (<?= $paperSize ?>)</button>
     </div>
 </div>
+<script>
+function nativeLedgerExport(fn) {
+    var name = 'Ledger_<?= e(preg_replace('/[^a-zA-Z0-9_-]/', '_', $party['name'] ?? 'Party')) ?>';
+    if (window.AccountBookAndroid && typeof window.AccountBookAndroid[fn] === 'function') {
+        window.AccountBookAndroid[fn](name);
+    } else {
+        window.print();
+    }
+}
+</script>
 <div class="sheet">
     <div class="header">
         <div>

@@ -871,6 +871,18 @@ html, body {
 /* Print Area */
 #print-area { display: none; }
 
+body.capture-print-only {
+    background: #FFFFFF !important;
+}
+body.capture-print-only > *:not(#print-area) { display: none !important; }
+body.capture-print-only #print-area {
+    display: block !important;
+    background: #FFFFFF;
+    color: #000000;
+    padding: 12px;
+}
+body.capture-print-only .thermal-paper { border: none; padding: 0; }
+
 @media print {
     @page { margin: 4mm; }
     body > *:not(#print-area) { display: none !important; }

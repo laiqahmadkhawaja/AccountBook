@@ -121,20 +121,38 @@
         `;
     }
 
-    function openThermalPrint(title, innerHtml) {
+    function runNativeExport(fullHtml, filename, fn) {
+        $('print-area').innerHTML = fullHtml;
+        if (window.AccountBookAndroid && typeof window.AccountBookAndroid[fn] === 'function') {
+            document.body.classList.add('capture-print-only');
+            window.AccountBookAndroid[fn](filename);
+        } else {
+            window.print();
+        }
+    }
+
+    function openThermalPrint(title, innerHtml, filename = 'AccountBook', fullPreviewUrl = '') {
         const fullHtml = `<div class="thermal-paper">${buildShopHeaderHtml()}${innerHtml}<div class="tp-sep-double"></div><div class="tp-center">Thank you — Powered by AccountBook</div></div>`;
         openModal(title, `
             ${fullHtml}
+            ${fullPreviewUrl ? `<button type="button" class="btn btn-gold btn-lg" id="btn-full-a4-preview" style="margin-bottom:8px;">Open Full A4 / A5 Preview</button>` : ''}
             <div class="btn-grid-2">
-                <button type="button" class="btn btn-primary btn-lg" id="btn-do-print">Print / Save PDF</button>
-                <button type="button" class="btn btn-outline btn-lg" id="btn-close-print">Close</button>
+                <button type="button" class="btn btn-primary" id="btn-dl-pdf">Download PDF</button>
+                <button type="button" class="btn btn-soft" id="btn-share-pdf">Share PDF</button>
+                <button type="button" class="btn btn-soft" id="btn-share-img">Share Image</button>
+                <button type="button" class="btn btn-outline" id="btn-do-print">Print</button>
             </div>
         `);
+        $('btn-full-a4-preview')?.addEventListener('click', () => {
+            window.location.href = fullPreviewUrl;
+        });
+        $('btn-dl-pdf')?.addEventListener('click', () => runNativeExport(fullHtml, filename, 'downloadPdf'));
+        $('btn-share-pdf')?.addEventListener('click', () => runNativeExport(fullHtml, filename, 'sharePdf'));
+        $('btn-share-img')?.addEventListener('click', () => runNativeExport(fullHtml, filename, 'shareImage'));
         $('btn-do-print')?.addEventListener('click', () => {
             $('print-area').innerHTML = fullHtml;
             window.print();
         });
-        $('btn-close-print')?.addEventListener('click', closeModal);
     }
 
     // PIN Lock Screen
@@ -545,7 +563,7 @@
                 ${rowsHtml || '<div>No entries</div>'}
                 <div class="tp-sep"></div>
                 <div class="tp-row tp-total"><span>Closing Bal:</span><span>${money(sum.closing_balance ?? 0)}</span></div>
-            `);
+            `, `Ledger_${(party?.name || 'Party').replace(/[^a-zA-Z0-9_-]/g, '_')}`, `print_ledger.php?party_id=${partyId}`);
         });
         view.querySelectorAll('.list-card[data-entry-json]').forEach((el) => {
             el.addEventListener('click', () => openEntryDetailModal(JSON.parse(el.dataset.entryJson)));
@@ -860,16 +878,38 @@
             <div class="tp-row tp-total"><span>Amount:</span><span>${money(entry.payment_amount)}</span></div>
         `;
 
+        const fullHtml = `<div class="thermal-paper">${buildShopHeaderHtml()}${bodyHtml}</div>`;
+        const fname = isMall ? `Bill_${entry.bill_no || entry.id}` : `Receipt_${entry.id}`;
+
         openModal(isMall ? `Bill ${entry.bill_no || ''}` : 'Payment Receipt', `
-            <div class="thermal-paper">${buildShopHeaderHtml()}${bodyHtml}</div>
+            ${fullHtml}
+            ${isMall ? `
             <div class="btn-grid-2">
-                <button type="button" class="btn btn-primary" id="ed-print">Print</button>
-                <button type="button" class="btn btn-soft" id="ed-edit">Edit</button>
+                <button type="button" class="btn btn-gold" id="ed-a4-single">Single Bill (A4/A5)</button>
+                <button type="button" class="btn btn-gold" id="ed-a4-day">Full Day (A4/A5)</button>
+            </div>` : ''}
+            <div class="btn-grid-2">
+                <button type="button" class="btn btn-primary" id="ed-dl-pdf">Download PDF</button>
+                <button type="button" class="btn btn-soft" id="ed-share-pdf">Share PDF</button>
+                <button type="button" class="btn btn-soft" id="ed-share-img">Share Image</button>
+                <button type="button" class="btn btn-outline" id="ed-print">Print</button>
             </div>
-            <button type="button" class="btn btn-danger btn-lg" id="ed-del">Delete Entry</button>
+            <div class="btn-grid-2">
+                <button type="button" class="btn btn-soft" id="ed-edit">Edit</button>
+                <button type="button" class="btn btn-danger" id="ed-del">Delete</button>
+            </div>
         `);
+        $('ed-a4-single')?.addEventListener('click', () => {
+            window.location.href = `bill.php?id=${entry.id}&mode=single`;
+        });
+        $('ed-a4-day')?.addEventListener('click', () => {
+            window.location.href = `bill.php?id=${entry.id}&mode=day`;
+        });
+        $('ed-dl-pdf')?.addEventListener('click', () => runNativeExport(fullHtml, fname, 'downloadPdf'));
+        $('ed-share-pdf')?.addEventListener('click', () => runNativeExport(fullHtml, fname, 'sharePdf'));
+        $('ed-share-img')?.addEventListener('click', () => runNativeExport(fullHtml, fname, 'shareImage'));
         $('ed-print')?.addEventListener('click', () => {
-            $('print-area').innerHTML = `<div class="thermal-paper">${buildShopHeaderHtml()}${bodyHtml}</div>`;
+            $('print-area').innerHTML = fullHtml;
             window.print();
         });
         $('ed-edit')?.addEventListener('click', () => {

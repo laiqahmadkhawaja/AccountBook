@@ -9,6 +9,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.pdf.PdfDocument;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -45,6 +49,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 
 import org.json.JSONObject;
 
@@ -88,6 +93,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        WebView.enableSlowWholeDocumentDraw();
 
         fileChooserLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
@@ -403,6 +409,21 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public void downloadPdf(String filename) {
+            runOnUiThread(() -> captureWebViewAndRun(filename, "download_pdf"));
+        }
+
+        @JavascriptInterface
+        public void sharePdf(String filename) {
+            runOnUiThread(() -> captureWebViewAndRun(filename, "share_pdf"));
+        }
+
+        @JavascriptInterface
+        public void shareImage(String filename) {
+            runOnUiThread(() -> captureWebViewAndRun(filename, "share_image"));
+        }
+
+        @JavascriptInterface
         public void exportSqliteBackup() {
             new Thread(() -> {
                 File dbFile = new File(getFilesDir(), "accountbook.db");
@@ -640,6 +661,133 @@ public class MainActivity extends AppCompatActivity {
             PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter("AccountBook-Print");
             printManager.print("AccountBook-Print", adapter, new PrintAttributes.Builder().build());
         }
+    }
+
+    private String sanitizeFilename(String name, String ext) {
+        String base = (name == null || name.trim().isEmpty()) ? "AccountBook" : name.trim().replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (!base.toLowerCase().endsWith("." + ext)) {
+            base += "." + ext;
+        }
+        return base;
+    }
+
+    private void captureWebViewAndRun(String rawName, String mode) {
+        if (webView == null) return;
+        // Temporarily hide .no-print elements before capturing
+        webView.evaluateJavascript(
+                "document.querySelectorAll('.no-print, .toolbar').forEach(el => { el.dataset._prevDisp = el.style.display; el.style.display = 'none'; });",
+                v -> webView.postDelayed(() -> {
+                    try {
+                        int contentW = Math.max(1, webView.getWidth());
+                        int contentH = Math.max(1, (int) Math.ceil(webView.getContentHeight() * webView.getScale()));
+                        if (contentH <= 1) contentH = Math.max(1, webView.getHeight());
+
+                        Bitmap fullBmp = Bitmap.createBitmap(contentW, contentH, Bitmap.Config.ARGB_8888);
+                        Canvas bmpCanvas = new Canvas(fullBmp);
+                        bmpCanvas.drawColor(Color.WHITE);
+                        int prevScrollX = webView.getScrollX();
+                        int prevScrollY = webView.getScrollY();
+                        webView.scrollTo(0, 0);
+                        webView.draw(bmpCanvas);
+                        webView.scrollTo(prevScrollX, prevScrollY);
+
+                        if ("share_image".equals(mode)) {
+                            String fname = sanitizeFilename(rawName, "png");
+                            File shareDir = new File(getCacheDir(), "shared");
+                            if (!shareDir.exists()) shareDir.mkdirs();
+                            File outFile = new File(shareDir, fname);
+                            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                                fullBmp.compress(Bitmap.CompressFormat.PNG, 95, fos);
+                            }
+                            fullBmp.recycle();
+                            shareFileViaIntent(outFile, "image/png", "Share Image");
+                        } else {
+                            // Build A4 multi-page PDF (595 x 842 pt)
+                            int pageW = 595;
+                            int pageH = 842;
+                            int margin = 20;
+                            int drawW = pageW - (margin * 2);
+                            float scale = (float) drawW / (float) contentW;
+                            int scaledTotalH = (int) Math.ceil(contentH * scale);
+                            int drawHPerPage = pageH - (margin * 2);
+
+                            Bitmap scaledBmp = Bitmap.createScaledBitmap(fullBmp, drawW, Math.max(1, scaledTotalH), true);
+                            fullBmp.recycle();
+
+                            PdfDocument doc = new PdfDocument();
+                            int y = 0;
+                            int pageNum = 1;
+                            while (y < scaledTotalH) {
+                                PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(pageW, pageH, pageNum++).create();
+                                PdfDocument.Page page = doc.startPage(info);
+                                Canvas c = page.getCanvas();
+                                c.drawColor(Color.WHITE);
+                                int sliceH = Math.min(drawHPerPage, scaledTotalH - y);
+                                android.graphics.Rect src = new android.graphics.Rect(0, y, drawW, y + sliceH);
+                                android.graphics.Rect dst = new android.graphics.Rect(margin, margin, margin + drawW, margin + sliceH);
+                                c.drawBitmap(scaledBmp, src, dst, null);
+                                doc.finishPage(page);
+                                y += sliceH;
+                            }
+                            scaledBmp.recycle();
+
+                            String fname = sanitizeFilename(rawName, "pdf");
+                            if ("download_pdf".equals(mode)) {
+                                savePdfToDownloads(doc, fname);
+                                doc.close();
+                            } else {
+                                File shareDir = new File(getCacheDir(), "shared");
+                                if (!shareDir.exists()) shareDir.mkdirs();
+                                File outFile = new File(shareDir, fname);
+                                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                                    doc.writeTo(fos);
+                                }
+                                doc.close();
+                                shareFileViaIntent(outFile, "application/pdf", "Share PDF");
+                            }
+                        }
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "Export error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    } finally {
+                        webView.evaluateJavascript(
+                                "document.querySelectorAll('.no-print, .toolbar').forEach(el => { el.style.display = el.dataset._prevDisp || ''; });" +
+                                "document.body.classList.remove('capture-print-only');",
+                                null
+                        );
+                    }
+                }, 120)
+        );
+    }
+
+    private void savePdfToDownloads(PdfDocument doc, String filename) throws IOException {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
+            values.put(MediaStore.Downloads.MIME_TYPE, "application/pdf");
+            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) throw new IOException("MediaStore returned null URI");
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                if (out == null) throw new IOException("Failed to open output stream");
+                doc.writeTo(out);
+            }
+        } else {
+            File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            if (!dir.exists()) dir.mkdirs();
+            try (FileOutputStream out = new FileOutputStream(new File(dir, filename))) {
+                doc.writeTo(out);
+            }
+        }
+        Toast.makeText(this, "PDF saved: Downloads/" + filename, Toast.LENGTH_LONG).show();
+    }
+
+    private void shareFileViaIntent(File file, String mimeType, String chooserTitle) {
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+        Intent intent = new Intent(Intent.ACTION_SEND);
+        intent.setType(mimeType);
+        intent.putExtra(Intent.EXTRA_STREAM, uri);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(Intent.createChooser(intent, chooserTitle));
     }
 
     @Override

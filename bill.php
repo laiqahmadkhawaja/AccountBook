@@ -404,17 +404,30 @@ function number_to_words_en(float $num): string
 </head>
 <body class="paper-<?= strtolower($paperSize) ?>">
 
-<div class="toolbar">
+<div class="toolbar no-print">
     <a href="index.php?party_id=<?= (int) $entry['party_id'] ?>" class="btn">&larr; Back to Ledger</a>
-    <div class="btn-group">
+    <div class="btn-group" style="flex-wrap:wrap;">
         <a href="bill.php?id=<?= $entryId ?>&mode=single&size=<?= $paperSize ?>" class="btn <?= $mode === 'single' ? 'btn-active' : '' ?>">Single Bill</a>
         <a href="bill.php?id=<?= $entryId ?>&mode=day&size=<?= $paperSize ?>" class="btn <?= $mode === 'day' ? 'btn-active' : '' ?>">Full Day (<?= e(format_date_display($entry['entry_date'])) ?>)</a>
         <a href="bill.php?id=<?= $entryId ?>&mode=<?= $mode ?>&size=A4" class="btn <?= $paperSize === 'A4' ? 'btn-active' : '' ?>">A4</a>
         <a href="bill.php?id=<?= $entryId ?>&mode=<?= $mode ?>&size=A5" class="btn <?= $paperSize === 'A5' ? 'btn-active' : '' ?>">A5</a>
         <a href="bill.php?id=<?= $entryId ?>&mode=<?= $mode ?>&size=THERMAL" class="btn <?= $paperSize === 'THERMAL' ? 'btn-active' : '' ?>">Thermal</a>
-        <button type="button" onclick="window.print()" class="btn btn-primary">Print / Save PDF</button>
+        <button type="button" onclick="nativeExport('downloadPdf')" class="btn btn-primary">Download PDF</button>
+        <button type="button" onclick="nativeExport('sharePdf')" class="btn">Share PDF</button>
+        <button type="button" onclick="nativeExport('shareImage')" class="btn">Share Image</button>
+        <button type="button" onclick="window.print()" class="btn">Print</button>
     </div>
 </div>
+<script>
+function nativeExport(fn) {
+    var name = 'Bill_<?= e($entry['bill_no'] ?: ('ID_' . $entryId)) ?>_<?= e($mode) ?>';
+    if (window.AccountBookAndroid && typeof window.AccountBookAndroid[fn] === 'function') {
+        window.AccountBookAndroid[fn](name);
+    } else {
+        window.print();
+    }
+}
+</script>
 
 <?php if ($paperSize === 'THERMAL'): ?>
 <div class="thermal-sheet">
