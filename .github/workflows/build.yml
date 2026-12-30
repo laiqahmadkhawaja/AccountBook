@@ -149,13 +149,13 @@ jobs:
             --exclude='node_modules' \
             --exclude='tests' \
             ./ android/app/src/main/assets/www/
-          echo '{"commit":"'"${GITHUB_SHA}"'"}' > version.json
+          echo '{"commit":"'"${GITHUB_SHA}"'","apk_version":'"${GITHUB_RUN_NUMBER}"'}' > version.json
           cp version.json android/app/src/main/assets/www/ota_version.json
           (cd android/app/src/main/assets/www && zip -r "${GITHUB_WORKSPACE}/www-update.zip" .)
 
       - name: Build Debug APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug -PVERSION_CODE=${{ github.run_number }} --no-daemon
 
       - name: Upload AccountBook APK Artifact
         uses: actions/upload-artifact@v4

@@ -17,6 +17,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.Settings;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
@@ -79,6 +80,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String BASE_URL = "http://127.0.0.1:" + PORT + "/";
     private static final String OTA_VERSION_URL = "https://github.com/laiqahmadkhawaja/AccountBook/releases/download/latest/version.json";
     private static final String OTA_ZIP_URL = "https://github.com/laiqahmadkhawaja/AccountBook/releases/download/latest/www-update.zip";
+    private static final String OTA_APK_URL = "https://github.com/laiqahmadkhawaja/AccountBook/releases/download/latest/app-debug.apk";
 
     private WebView webView;
     private LinearLayout loadingLayout;
@@ -355,6 +357,12 @@ public class MainActivity extends AppCompatActivity {
             conn.disconnect();
 
             JSONObject remoteObj = new JSONObject(remoteJson);
+            int remoteApkVersion = remoteObj.optInt("apk_version", 0);
+            long currentApkVersion = getInstalledVersionCode();
+            if (remoteApkVersion > currentApkVersion) {
+                promptAndInstallApkUpdate(remoteApkVersion);
+            }
+
             String remoteCommit = remoteObj.optString("commit", "");
             if (remoteCommit.isEmpty() || remoteCommit.equals(localCommit)) {
                 return;
@@ -541,14 +549,7 @@ public class MainActivity extends AppCompatActivity {
             File tmpDir = getCacheDir();
 
             SharedPreferences prefs = getSharedPreferences("accountbook_prefs", MODE_PRIVATE);
-            long currentVersion = 1;
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    currentVersion = getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
-                } else {
-                    currentVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
-                }
-            } catch (PackageManager.NameNotFoundException ignored) {}
+            long currentVersion = getInstalledVersionCode();
             long extractedVersion = prefs.getLong("extracted_version", -1);
 
             if (!wwwDir.exists() || extractedVersion != currentVersion) {
@@ -779,6 +780,66 @@ public class MainActivity extends AppCompatActivity {
             }
         }
         Toast.makeText(this, "PDF saved: Downloads/" + filename, Toast.LENGTH_LONG).show();
+    }
+
+    private long getInstalledVersionCode() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
+            }
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            return 1;
+        }
+    }
+
+    private void promptAndInstallApkUpdate(int remoteVersion) {
+        new Thread(() -> {
+            try {
+                HttpURLConnection conn = (HttpURLConnection) new URL(OTA_APK_URL).openConnection();
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(60000);
+                conn.setInstanceFollowRedirects(true);
+                if (conn.getResponseCode() != 200) {
+                    conn.disconnect();
+                    return;
+                }
+                File shareDir = new File(getCacheDir(), "shared");
+                if (!shareDir.exists()) shareDir.mkdirs();
+                File apkFile = new File(shareDir, "AccountBook-update.apk");
+                try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                     FileOutputStream out = new FileOutputStream(apkFile)) {
+                    copyStream(in, out);
+                }
+                conn.disconnect();
+
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("App Update Available (v" + remoteVersion + ")")
+                            .setMessage("A new version of AccountBook APK is downloaded and ready to install.")
+                            .setPositiveButton("Install Now", (d, w) -> installApkFile(apkFile))
+                            .setNegativeButton("Later", null)
+                            .show();
+                });
+            } catch (Exception e) {
+                appendLog("APK auto-update skipped: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    private void installApkFile(File apkFile) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(this, "Please allow 'Install unknown apps' for AccountBook, then tap Install again.", Toast.LENGTH_LONG).show();
+            Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+            startActivity(permIntent);
+            return;
+        }
+        Uri apkUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apkFile);
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
     }
 
     private void shareFileViaIntent(File file, String mimeType, String chooserTitle) {
