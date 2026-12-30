@@ -1127,6 +1127,10 @@
             btn.addEventListener('click', () => setRoute(btn.dataset.tab, null));
         });
         $('top-back-btn')?.addEventListener('click', () => setRoute(state.tab, null));
+        $('top-lock-btn')?.addEventListener('click', async () => {
+            await postJson('api/app.php?action=lock_app', {});
+            await loadBootstrap();
+        });
         $('modal-close-btn')?.addEventListener('click', closeModal);
         $('modal-overlay')?.addEventListener('click', (e) => {
             if (e.target.id === 'modal-overlay') closeModal();

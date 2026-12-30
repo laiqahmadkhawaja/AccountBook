@@ -714,13 +714,30 @@ public class MainActivity extends AppCompatActivity {
 
     private void captureWebViewAndRun(String rawName, String mode) {
         if (webView == null) return;
-        // Temporarily hide .no-print elements before capturing
-        webView.evaluateJavascript(
-                "document.querySelectorAll('.no-print, .toolbar').forEach(el => { el.dataset._prevDisp = el.style.display; el.style.display = 'none'; });",
-                v -> webView.postDelayed(() -> {
+        // Temporarily hide .no-print / .toolbar and measure exact printable height
+        String prepJs = "(function(){" +
+                "document.querySelectorAll('.no-print, .toolbar').forEach(el => { el.dataset._prevDisp = el.style.display; el.style.display = 'none'; });" +
+                "document.body.dataset._prevBg = document.body.style.background;" +
+                "document.body.dataset._prevPad = document.body.style.padding;" +
+                "document.body.style.background = '#ffffff';" +
+                "document.body.style.padding = '8px';" +
+                "var t = document.querySelector('#print-area .thermal-paper, .excel-sheet, .thermal-sheet, .sheet, main.container');" +
+                "if (!t) return 0;" +
+                "var r = t.getBoundingClientRect();" +
+                "return Math.ceil(r.bottom + window.scrollY + 12);" +
+                "})();";
+        webView.evaluateJavascript(prepJs, val -> {
+            int measuredCssH = 0;
+            try {
+                measuredCssH = (int) Math.ceil(Double.parseDouble(val.replace("\"", "").trim()));
+            } catch (Exception ignored) {}
+            final int targetCssH = measuredCssH;
+            webView.postDelayed(() -> {
                     try {
                         int contentW = Math.max(1, webView.getWidth());
-                        int contentH = Math.max(1, (int) Math.ceil(webView.getContentHeight() * webView.getScale()));
+                        int contentH = targetCssH > 20
+                                ? (int) Math.ceil(targetCssH * webView.getScale())
+                                : Math.max(1, (int) Math.ceil(webView.getContentHeight() * webView.getScale()));
                         if (contentH <= 1) contentH = Math.max(1, webView.getHeight());
 
                         Bitmap fullBmp = Bitmap.createBitmap(contentW, contentH, Bitmap.Config.ARGB_8888);
@@ -792,12 +809,14 @@ public class MainActivity extends AppCompatActivity {
                     } finally {
                         webView.evaluateJavascript(
                                 "document.querySelectorAll('.no-print, .toolbar').forEach(el => { el.style.display = el.dataset._prevDisp || ''; });" +
+                                "document.body.style.background = document.body.dataset._prevBg || '';" +
+                                "document.body.style.padding = document.body.dataset._prevPad || '';" +
                                 "document.body.classList.remove('capture-print-only');",
                                 null
                         );
                     }
-                }, 120)
-        );
+                }, 120);
+        });
     }
 
     private void savePdfToDownloads(PdfDocument doc, String filename) throws IOException {

@@ -40,7 +40,14 @@ $appTagline = $settings['company_tagline'] ?: 'Poultry & Goods Ledger Management
     <!-- PIN Lock Screen (Single Built-in Keypad) -->
     <div id="pin-lock-screen" class="hidden">
         <div class="pin-box">
-            <div class="pin-logo">AB</div>
+            <div class="pin-logo">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#F5B82E" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                    <line x1="9" y1="8" x2="16" y2="8"/>
+                    <line x1="9" y1="12" x2="16" y2="12"/>
+                </svg>
+            </div>
             <h2 class="pin-title" id="pin-app-title"><?= e($appName) ?></h2>
             <p class="pin-sub">Enter PIN to unlock</p>
             <div class="pin-dots" id="pin-dots"></div>
@@ -73,9 +80,21 @@ $appTagline = $settings['company_tagline'] ?: 'Poultry & Goods Ledger Management
             <button type="button" id="top-back-btn" class="top-icon-btn hidden" aria-label="Back">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
             </button>
-            <div id="top-home-badge" class="top-home-badge">AB</div>
+            <div id="top-home-badge" class="top-home-badge">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#F5B82E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                    <line x1="9" y1="8" x2="16" y2="8"/>
+                    <line x1="9" y1="12" x2="16" y2="12"/>
+                </svg>
+            </div>
             <div id="top-title"><?= e($appName) ?></div>
-            <button type="button" id="top-action-btn" class="top-icon-btn hidden" aria-label="Action"></button>
+            <button type="button" id="top-lock-btn" class="top-icon-btn" aria-label="Lock App" title="Lock App">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+            </button>
         </header>
 
         <div id="top-progress-bar" class="hidden"><div class="tpb-fill"></div></div>
