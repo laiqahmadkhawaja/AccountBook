@@ -98,7 +98,7 @@ $paperSize = in_array(strtoupper((string) ($_GET['size'] ?? '')), ['A4', 'A5'], 
 </head>
 <body class="paper-<?= strtolower($paperSize) ?>">
 
-<header class="topbar">
+<header class="topbar no-print">
     <div class="brand">
         <div class="brand-icon">AB</div>
         <div>
@@ -107,15 +107,27 @@ $paperSize = in_array(strtoupper((string) ($_GET['size'] ?? '')), ['A4', 'A5'], 
         </div>
     </div>
 
-    <div class="topbar-controls">
-        <a href="index.php" class="btn btn-secondary">&larr; Party Ledger</a>
-        <a href="accounts.php" class="btn btn-secondary">Bank &amp; Cash Accounts</a>
+    <div class="topbar-controls" style="flex-wrap: wrap;">
+        <a href="index.php" class="btn btn-secondary">&larr; Back</a>
         <a href="closing_sheet.php?date=<?= e(format_date_display($isoDate)) ?>&size=A4" class="btn <?= $paperSize === 'A4' ? 'btn-primary' : 'btn-secondary' ?>">A4</a>
         <a href="closing_sheet.php?date=<?= e(format_date_display($isoDate)) ?>&size=A5" class="btn <?= $paperSize === 'A5' ? 'btn-primary' : 'btn-secondary' ?>">A5</a>
-        <button type="button" onclick="window.print()" class="btn btn-primary">Print Closing Sheet (<?= $paperSize ?>)</button>
+        <button type="button" onclick="nativeClosingExport('downloadPdf')" class="btn btn-primary">Download PDF</button>
+        <button type="button" onclick="nativeClosingExport('sharePdf')" class="btn btn-secondary">Share PDF</button>
+        <button type="button" onclick="nativeClosingExport('shareImage')" class="btn btn-secondary">Share Image</button>
+        <button type="button" onclick="window.print()" class="btn btn-secondary">Print (<?= $paperSize ?>)</button>
         <a href="logout.php" class="btn btn-danger-soft">Lock</a>
     </div>
 </header>
+<script>
+function nativeClosingExport(fn) {
+    var name = 'Closing_Sheet_<?= e($isoDate) ?>';
+    if (window.AccountBookAndroid && typeof window.AccountBookAndroid[fn] === 'function') {
+        window.AccountBookAndroid[fn](name);
+    } else {
+        window.print();
+    }
+}
+</script>
 
 <main class="container">
     <!-- Print Header -->

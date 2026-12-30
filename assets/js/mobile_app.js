@@ -719,7 +719,7 @@
                 ${pHtml}
                 <div class="tp-sep"></div>
                 <div class="tp-row tp-total"><span>Total Receivable:</span><span>${money(t.total_receivable ?? 0)}</span></div>
-            `);
+            `, `Closing_Sheet_${c.date}`, `closing_sheet.php?date=${encodeURIComponent(fmtDate(c.date))}`);
         });
     }
 
