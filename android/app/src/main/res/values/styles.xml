@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.AccountBook" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="colorPrimary">#1d4ed8</item>
-        <item name="colorPrimaryDark">#1e3a8a</item>
-        <item name="colorAccent">#1d4ed8</item>
+        <item name="colorPrimary">#134632</item>
+        <item name="colorPrimaryDark">#0E3325</item>
+        <item name="colorAccent">#F5B82E</item>
     </style>
 </resources>
