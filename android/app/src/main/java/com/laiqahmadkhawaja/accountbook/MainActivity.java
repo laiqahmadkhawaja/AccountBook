@@ -514,6 +514,7 @@ public class MainActivity extends AppCompatActivity {
             }
 
             setStatus("AccountBook\nDownloading Update (" + remoteCommit.substring(0, Math.min(7, remoteCommit.length())) + ")...");
+            saveDbBackupToDownloads(true);
 
             HttpURLConnection zipConn = (HttpURLConnection) new URL(OTA_ZIP_URL).openConnection();
             zipConn.setConnectTimeout(5000);
@@ -635,40 +636,44 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void exportSqliteBackup() {
-            new Thread(() -> {
-                File dbFile = new File(getFilesDir(), "accountbook.db");
-                if (!dbFile.exists()) {
-                    notifyBackupResult(false, "Database file not found at " + dbFile.getAbsolutePath());
-                    return;
+            new Thread(() -> saveDbBackupToDownloads(false)).start();
+        }
+    }
+
+    private void saveDbBackupToDownloads(boolean silent) {
+        File dbFile = new File(getFilesDir(), "accountbook.db");
+        if (!dbFile.exists() || dbFile.length() == 0) {
+            if (!silent) notifyBackupResult(false, "Database file not found at " + dbFile.getAbsolutePath());
+            return;
+        }
+        String ts = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(new java.util.Date());
+        String filename = (silent ? "accountbook_auto_backup_" : "accountbook_backup_") + ts + ".db";
+        try (InputStream in = new FileInputStream(dbFile)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
+                values.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/AccountBook");
+                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) {
+                    throw new IOException("MediaStore returned null URI");
                 }
-                String ts = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(new java.util.Date());
-                String filename = "accountbook_backup_" + ts + ".db";
-                try (InputStream in = new FileInputStream(dbFile)) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        ContentValues values = new ContentValues();
-                        values.put(MediaStore.Downloads.DISPLAY_NAME, filename);
-                        values.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
-                        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                        Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                        if (uri == null) {
-                            throw new IOException("MediaStore returned null URI");
-                        }
-                        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                            if (out == null) throw new IOException("Failed to open output stream");
-                            copyStream(in, out);
-                        }
-                    } else {
-                        File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                        if (!dir.exists()) dir.mkdirs();
-                        try (OutputStream out = new FileOutputStream(new File(dir, filename))) {
-                            copyStream(in, out);
-                        }
-                    }
-                    notifyBackupResult(true, "Backup saved (Downloads/" + filename + ")");
-                } catch (Exception e) {
-                    notifyBackupResult(false, "Backup error: " + e.getMessage());
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    if (out == null) throw new IOException("Failed to open output stream");
+                    copyStream(in, out);
                 }
-            }).start();
+            } else {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AccountBook");
+                if (!dir.exists()) dir.mkdirs();
+                try (OutputStream out = new FileOutputStream(new File(dir, filename))) {
+                    copyStream(in, out);
+                }
+            }
+            if (!silent) notifyBackupResult(true, "Backup saved (Downloads/AccountBook/" + filename + ")");
+            appendLog("Backup saved: Downloads/AccountBook/" + filename);
+        } catch (Exception e) {
+            if (!silent) notifyBackupResult(false, "Backup error: " + e.getMessage());
+            appendLog("Auto-backup skipped: " + e.getMessage());
         }
     }
 
@@ -1037,6 +1042,7 @@ public class MainActivity extends AppCompatActivity {
     private void promptAndInstallApkUpdate(int remoteVersion) {
         new Thread(() -> {
             try {
+                saveDbBackupToDownloads(true);
                 HttpURLConnection conn = (HttpURLConnection) new URL(OTA_APK_URL).openConnection();
                 conn.setConnectTimeout(8000);
                 conn.setReadTimeout(60000);
