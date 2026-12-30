@@ -156,11 +156,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             id="pinInput"
             name="pin"
             class="pin-input"
-            inputmode="numeric"
+            inputmode="none"
             autocomplete="off"
             placeholder="••••"
             maxlength="12"
-            autofocus
             required
         >
 
@@ -190,21 +189,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <script>
 (function () {
     const input = document.getElementById('pinInput');
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    if (isTouch && input) {
+        input.addEventListener('focus', () => input.blur());
+    }
     document.querySelectorAll('.key-btn[data-key]').forEach((btn) => {
         btn.addEventListener('click', () => {
             if (input.value.length < 12) {
                 input.value += btn.dataset.key;
             }
-            input.focus();
+            if (!isTouch) input.focus();
         });
     });
     document.getElementById('btnClear')?.addEventListener('click', () => {
         input.value = '';
-        input.focus();
+        if (!isTouch) input.focus();
     });
     document.getElementById('btnBack')?.addEventListener('click', () => {
         input.value = input.value.slice(0, -1);
-        input.focus();
+        if (!isTouch) input.focus();
     });
 })();
 </script>
