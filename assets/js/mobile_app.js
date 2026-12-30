@@ -773,8 +773,22 @@
 
     function renderMore(view) {
         const hasAndroid = Boolean(window.AccountBookAndroid);
+        let lic = null;
+        try {
+            if (hasAndroid && typeof window.AccountBookAndroid.getLicenseStatus === 'function') {
+                lic = JSON.parse(window.AccountBookAndroid.getLicenseStatus());
+            }
+        } catch (e) {}
         view.innerHTML = `
             <div class="list-stack">
+                ${lic ? `
+                <div class="list-card" id="more-license">
+                    <div class="list-left">
+                        <div class="list-title">${lic.activated ? 'License: Activated' : `Trial Mode (${lic.trialDaysLeft} day(s) left)`}</div>
+                        <div class="list-sub">Device Code: ${esc(lic.deviceCode)}${lic.activated ? '' : ' • Tap to Activate'}</div>
+                    </div>
+                    <div class="list-right">&rsaquo;</div>
+                </div>` : ''}
                 <div class="list-card" id="more-closing">
                     <div class="list-left"><div class="list-title">Day Closing Sheet</div><div class="list-sub">Daily summary &amp; reconciliation</div></div>
                     <div class="list-right">&rsaquo;</div>
@@ -804,6 +818,9 @@
             </div>
         `;
         $('more-closing')?.addEventListener('click', () => setRoute('more', 'closing'));
+        $('more-license')?.addEventListener('click', () => {
+            window.AccountBookAndroid?.openActivationDialog?.();
+        });
         $('more-settings')?.addEventListener('click', () => setRoute('more', 'settings'));
         $('more-export')?.addEventListener('click', () => {
             const pid = state.selectedPartyId || (state.parties[0]?.id ?? 1);

@@ -3,6 +3,8 @@ package com.laiqahmadkhawaja.accountbook;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -22,6 +24,7 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.MediaStore;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
@@ -36,6 +39,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -71,6 +76,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -79,6 +85,8 @@ public class MainActivity extends AppCompatActivity {
 
     private static final int PORT = 18081;
     private static final int REQ_CAMERA = 1001;
+    private static final long TRIAL_DURATION_MS = 3L * 24L * 60L * 60L * 1000L;
+    private static final String LICENSE_SECRET = "AB_SECRET_2026_LAIQ";
     private static final String BASE_URL = "http://127.0.0.1:" + PORT + "/";
     private static final String OTA_VERSION_URL = "https://github.com/laiqahmadkhawaja/AccountBook/releases/download/latest/version.json";
     private static final String OTA_ZIP_URL = "https://github.com/laiqahmadkhawaja/AccountBook/releases/download/latest/www-update.zip";
@@ -268,7 +276,11 @@ public class MainActivity extends AppCompatActivity {
 
         setContentView(root);
 
-        new Thread(this::bootOfflineServer).start();
+        if (isTrialExpired()) {
+            showActivationScreen(true);
+        } else {
+            new Thread(this::bootOfflineServer).start();
+        }
     }
 
     @Override
@@ -282,6 +294,136 @@ public class MainActivity extends AppCompatActivity {
             }
             pendingWebPermissionRequest = null;
         }
+    }
+
+    private String sha256Hex(String input) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] hash = md.digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : hash) {
+                sb.append(String.format("%02X", b));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @SuppressLint("HardwareIds")
+    private String getAndroidDeviceId() {
+        String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+        return id != null ? id : "UNKNOWN";
+    }
+
+    private String getDeviceCode() {
+        String h = sha256Hex("AB_DEV_" + getAndroidDeviceId());
+        if (h.length() < 8) return "0000-0000";
+        return h.substring(0, 4) + "-" + h.substring(4, 8);
+    }
+
+    private String computeExpectedKey(String deviceCode) {
+        String clean = deviceCode.replace("-", "").trim().toUpperCase(java.util.Locale.US);
+        String h = sha256Hex(clean + ":" + LICENSE_SECRET);
+        return h.length() >= 8 ? h.substring(0, 8) : h;
+    }
+
+    private boolean isAppActivated() {
+        SharedPreferences prefs = getSharedPreferences("accountbook_prefs", MODE_PRIVATE);
+        String savedDev = prefs.getString("activated_device", "");
+        String savedKey = prefs.getString("activation_key", "");
+        if (savedDev.isEmpty() || savedKey.isEmpty()) return false;
+        return savedDev.equals(getAndroidDeviceId()) && savedKey.equals(computeExpectedKey(getDeviceCode()));
+    }
+
+    private long getTrialElapsedMs() {
+        SharedPreferences prefs = getSharedPreferences("accountbook_prefs", MODE_PRIVATE);
+        long now = System.currentTimeMillis();
+        long start = prefs.getLong("trial_start_ms", 0L);
+        long maxSeen = prefs.getLong("trial_max_ms", 0L);
+        if (start == 0L) {
+            start = now;
+            maxSeen = now;
+            prefs.edit().putLong("trial_start_ms", start).putLong("trial_max_ms", maxSeen).apply();
+        } else if (now > maxSeen) {
+            maxSeen = now;
+            prefs.edit().putLong("trial_max_ms", maxSeen).apply();
+        }
+        return Math.max(0L, Math.max(now, maxSeen) - start);
+    }
+
+    private int getTrialDaysLeft() {
+        if (isAppActivated()) return 999;
+        long rem = TRIAL_DURATION_MS - getTrialElapsedMs();
+        if (rem <= 0) return 0;
+        return (int) Math.ceil(rem / (24.0 * 60.0 * 60.0 * 1000.0));
+    }
+
+    private boolean isTrialExpired() {
+        if (isAppActivated()) return false;
+        return getTrialElapsedMs() >= TRIAL_DURATION_MS;
+    }
+
+    private void showActivationScreen(boolean blocking) {
+        String devCode = getDeviceCode();
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(48, 36, 48, 36);
+
+        TextView info = new TextView(this);
+        info.setText((blocking ? "Your 3-day trial has expired.\n" : "Activate your license to remove trial limits.\n")
+                + "Send this Device Code to the developer to get your Activation Key:\n\nDevice Code: " + devCode);
+        info.setTextSize(15f);
+        info.setTextIsSelectable(true);
+        box.addView(info);
+
+        Button copyBtn = new Button(this);
+        copyBtn.setText("Copy Device Code");
+        copyBtn.setOnClickListener(v -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("Device Code", devCode));
+                Toast.makeText(this, "Copied: " + devCode, Toast.LENGTH_SHORT).show();
+            }
+        });
+        box.addView(copyBtn);
+
+        EditText keyInput = new EditText(this);
+        keyInput.setHint("Enter 8-char Activation Key");
+        keyInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        box.addView(keyInput);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(blocking ? "Trial Expired — Activate" : "Activate AccountBook")
+                .setView(box)
+                .setCancelable(!blocking)
+                .setPositiveButton("Activate", null);
+
+        if (!blocking) {
+            builder.setNegativeButton("Close", null);
+        }
+
+        AlertDialog dialog = builder.create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String entered = keyInput.getText().toString().replace("-", "").replace(" ", "").trim().toUpperCase(java.util.Locale.US);
+            if (entered.equals(computeExpectedKey(devCode))) {
+                getSharedPreferences("accountbook_prefs", MODE_PRIVATE).edit()
+                        .putString("activated_device", getAndroidDeviceId())
+                        .putString("activation_key", entered)
+                        .apply();
+                Toast.makeText(this, "AccountBook Activated!", Toast.LENGTH_LONG).show();
+                dialog.dismiss();
+                if (blocking) {
+                    new Thread(this::bootOfflineServer).start();
+                } else if (webView != null) {
+                    webView.reload();
+                }
+            } else {
+                Toast.makeText(this, "Invalid Activation Key for this device", Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void setStatus(String text) {
@@ -414,6 +556,25 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public class AndroidBridge {
+        @JavascriptInterface
+        public String getLicenseStatus() {
+            try {
+                JSONObject obj = new JSONObject();
+                obj.put("activated", isAppActivated());
+                obj.put("deviceCode", getDeviceCode());
+                obj.put("trialDaysLeft", getTrialDaysLeft());
+                obj.put("expired", isTrialExpired());
+                return obj.toString();
+            } catch (Exception e) {
+                return "{\"activated\":false,\"deviceCode\":\"\",\"trialDaysLeft\":3,\"expired\":false}";
+            }
+        }
+
+        @JavascriptInterface
+        public void openActivationDialog() {
+            runOnUiThread(() -> showActivationScreen(false));
+        }
+
         @JavascriptInterface
         public boolean canUseBiometric() {
             BiometricManager bm = BiometricManager.from(MainActivity.this);
