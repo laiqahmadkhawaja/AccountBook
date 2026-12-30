@@ -126,6 +126,8 @@
         if (window.AccountBookAndroid && typeof window.AccountBookAndroid[fn] === 'function') {
             document.body.classList.add('capture-print-only');
             window.AccountBookAndroid[fn](filename);
+        } else if (window.AccountBookAndroid) {
+            toast('Please install the latest APK from GitHub Releases to use Download PDF / Share');
         } else {
             window.print();
         }

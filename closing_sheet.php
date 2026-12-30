@@ -118,11 +118,14 @@ $paperSize = in_array(strtoupper((string) ($_GET['size'] ?? '')), ['A4', 'A5'], 
         <a href="logout.php" class="btn btn-danger-soft">Lock</a>
     </div>
 </header>
+<script src="assets/js/preview_fit.js"></script>
 <script>
 function nativeClosingExport(fn) {
     var name = 'Closing_Sheet_<?= e($isoDate) ?>';
     if (window.AccountBookAndroid && typeof window.AccountBookAndroid[fn] === 'function') {
         window.AccountBookAndroid[fn](name);
+    } else if (window.AccountBookAndroid) {
+        alert('Please install the latest APK update from GitHub Releases to use Download PDF / Share.');
     } else {
         window.print();
     }

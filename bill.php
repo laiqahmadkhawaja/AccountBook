@@ -418,11 +418,14 @@ function number_to_words_en(float $num): string
         <button type="button" onclick="window.print()" class="btn">Print</button>
     </div>
 </div>
+<script src="assets/js/preview_fit.js"></script>
 <script>
 function nativeExport(fn) {
     var name = 'Bill_<?= e($entry['bill_no'] ?: ('ID_' . $entryId)) ?>_<?= e($mode) ?>';
     if (window.AccountBookAndroid && typeof window.AccountBookAndroid[fn] === 'function') {
         window.AccountBookAndroid[fn](name);
+    } else if (window.AccountBookAndroid) {
+        alert('Please install the latest APK update from GitHub Releases to use Download PDF / Share.');
     } else {
         window.print();
     }
