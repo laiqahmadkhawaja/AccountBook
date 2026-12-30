@@ -66,6 +66,7 @@ function init_sqlite_pdo(bool $runSeed = true): PDO
     $pdo->exec('PRAGMA foreign_keys = ON;');
     $pdo->exec('PRAGMA journal_mode = WAL;');
     $pdo->exec('PRAGMA synchronous = NORMAL;');
+    $pdo->exec('PRAGMA busy_timeout = 5000;');
 
     run_migrations($pdo, $dbDir . DIRECTORY_SEPARATOR . 'migrations');
 
@@ -106,12 +107,27 @@ function init_mysql_pdo(array $cfg, bool $runSeed = true): PDO
     return $pdo;
 }
 
+function &get_db_ref(): ?PDO
+{
+    static $pdo = null;
+    return $pdo;
+}
+
+function reset_db_connection(): void
+{
+    $ref = &get_db_ref();
+    $ref = null;
+    if (function_exists('gc_collect_cycles')) {
+        gc_collect_cycles();
+    }
+}
+
 /**
  * Hybrid database connection: supports Auto (MySQL -> SQLite fallback), MySQL only, or SQLite only.
  */
 function get_db(): PDO
 {
-    static $pdo = null;
+    $pdo = &get_db_ref();
     if ($pdo !== null) {
         return $pdo;
     }

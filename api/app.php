@@ -239,13 +239,15 @@ try {
                 : (dirname(__DIR__) . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'accountbook.sqlite');
 
             $pdo = null;
+            reset_db_connection();
             @unlink($targetPath . '-wal');
             @unlink($targetPath . '-shm');
             if (!@copy($tmpPath, $targetPath)) {
                 throw new RuntimeException('Failed to write restored database file.');
             }
             // Ensure any newer migrations run on the restored DB
-            init_sqlite_pdo(false);
+            $restoredPdo = init_sqlite_pdo(false);
+            $restoredPdo = null;
             echo json_encode(['ok' => true, 'message' => 'Database restored successfully']);
             break;
         }
