@@ -968,9 +968,22 @@
 
         $('ob-skip')?.addEventListener('click', async () => {
             await postJson('api/app.php?action=save_settings_full', { onboarding_done: true, biometric_enabled: false });
+            state.settings.onboarding_done = '1';
             closeModal();
             await loadBootstrap();
         });
+
+        // If user dismisses via X or backdrop, still mark onboarding_done so it won't repeat
+        const markDoneOnDismiss = () => {
+            if ((state.settings.onboarding_done ?? '0') !== '1') {
+                state.settings.onboarding_done = '1';
+                postJson('api/app.php?action=save_settings_full', { onboarding_done: true }).catch(() => {});
+            }
+        };
+        $('modal-close-btn')?.addEventListener('click', markDoneOnDismiss, { once: true });
+        $('modal-overlay')?.addEventListener('click', (ev) => {
+            if (ev.target.id === 'modal-overlay') markDoneOnDismiss();
+        }, { once: true });
 
         $('onboard-sec-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();

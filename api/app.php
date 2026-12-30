@@ -96,6 +96,8 @@ try {
                 LIMIT 12
             ')->fetchAll();
 
+            $settings['onboarding_done'] = $settings['onboarding_done'] ?? (!empty($settings['app_pin_hash']) ? '1' : '0');
+
             echo json_encode([
                 'ok' => true,
                 'unlocked' => true,
