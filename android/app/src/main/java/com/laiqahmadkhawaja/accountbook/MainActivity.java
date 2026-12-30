@@ -1108,9 +1108,20 @@ public class MainActivity extends AppCompatActivity {
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
-        } else {
-            super.onBackPressed();
+            return;
         }
+        if (webView != null && webView.getVisibility() == View.VISIBLE) {
+            webView.evaluateJavascript(
+                    "(function(){ return typeof window.handleAndroidBack === 'function' ? window.handleAndroidBack() : false; })();",
+                    val -> {
+                        if (!"true".equals(val)) {
+                            finish();
+                        }
+                    }
+            );
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override

@@ -1304,6 +1304,30 @@
             btn.addEventListener('click', () => setRoute(btn.dataset.tab, null));
         });
         $('top-back-btn')?.addEventListener('click', () => setRoute(state.tab, null));
+
+        let lastBackMs = 0;
+        window.handleAndroidBack = () => {
+            const ov = $('modal-overlay');
+            if (ov && !ov.classList.contains('hidden')) {
+                closeModal();
+                return true;
+            }
+            if (state.subview) {
+                setRoute(state.tab, null);
+                return true;
+            }
+            if (state.tab !== 'home') {
+                setRoute('home', null);
+                return true;
+            }
+            const now = Date.now();
+            if (now - lastBackMs > 2000) {
+                lastBackMs = now;
+                toast('Press Back again to exit');
+                return true;
+            }
+            return false;
+        };
         $('top-lock-btn')?.addEventListener('click', async () => {
             await postJson('api/app.php?action=lock_app', {});
             await loadBootstrap();
