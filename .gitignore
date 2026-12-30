@@ -1,4 +1,14 @@
 database/*.sqlite*
+database/*.db*
 database/db_config.json
+*.log
 .DS_Store
 Thumbs.db
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/www/
+android/app/src/main/jniLibs/
+*.apk
+www-update.zip
+version.json

@@ -46,8 +46,17 @@ function init_sqlite_pdo(bool $runSeed = true): PDO
         mkdir($dbDir, 0775, true);
     }
 
-    $dbPath = $dbDir . DIRECTORY_SEPARATOR . 'accountbook.sqlite';
-    $isNew = !file_exists($dbPath);
+    $envPath = getenv('APP_SQLITE_PATH');
+    if ($envPath !== false && trim($envPath) !== '') {
+        $dbPath = $envPath;
+        $parentDir = dirname($dbPath);
+        if (!is_dir($parentDir)) {
+            mkdir($parentDir, 0775, true);
+        }
+    } else {
+        $dbPath = $dbDir . DIRECTORY_SEPARATOR . 'accountbook.sqlite';
+    }
+    $isNew = !file_exists($dbPath) || filesize($dbPath) === 0;
 
     $pdo = new PDO('sqlite:' . $dbPath, null, null, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -56,6 +65,7 @@ function init_sqlite_pdo(bool $runSeed = true): PDO
 
     $pdo->exec('PRAGMA foreign_keys = ON;');
     $pdo->exec('PRAGMA journal_mode = WAL;');
+    $pdo->exec('PRAGMA synchronous = NORMAL;');
 
     run_migrations($pdo, $dbDir . DIRECTORY_SEPARATOR . 'migrations');
 
@@ -103,6 +113,12 @@ function get_db(): PDO
 {
     static $pdo = null;
     if ($pdo !== null) {
+        return $pdo;
+    }
+
+    $envDriver = getenv('APP_DB_DRIVER');
+    if ($envDriver === 'sqlite' || ($envDriver === false && getenv('APP_SQLITE_PATH'))) {
+        $pdo = init_sqlite_pdo(true);
         return $pdo;
     }
 
