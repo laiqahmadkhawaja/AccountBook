@@ -208,6 +208,25 @@
             renderPinDots();
         });
         $('pin-unlock-btn')?.addEventListener('click', submitPin);
+        $('pin-biometric-btn')?.addEventListener('click', () => {
+            window.AccountBookAndroid?.authenticateBiometric();
+        });
+
+        window.onAndroidBiometricSuccess = async () => {
+            try {
+                await postJson('api/app.php?action=biometric_unlock', {});
+                state.pinBuffer = '';
+                $('pin-error-msg').textContent = '';
+                $('pin-lock-screen').classList.add('hidden');
+                await loadBootstrap();
+            } catch (err) {
+                toast(err.message);
+            }
+        };
+
+        window.onAndroidBiometricError = (msg) => {
+            if (msg) $('pin-error-msg').textContent = msg;
+        };
 
         // Support physical keyboard when PIN screen is visible
         document.addEventListener('keydown', (e) => {
@@ -273,8 +292,17 @@
             $('pin-lock-screen').classList.remove('hidden');
             renderPinDots();
             $('splash-loader').classList.add('fade-out');
+
+            const bioEnabled = (data.settings.biometric_enabled ?? '1') !== '0';
+            const canBio = Boolean(window.AccountBookAndroid && typeof window.AccountBookAndroid.canUseBiometric === 'function' && window.AccountBookAndroid.canUseBiometric());
+            $('pin-biometric-btn')?.classList.toggle('hidden', !(bioEnabled && canBio));
+            if (bioEnabled && canBio && !state._bioPrompted) {
+                state._bioPrompted = true;
+                setTimeout(() => window.AccountBookAndroid.authenticateBiometric(), 250);
+            }
             return;
         }
+        state._bioPrompted = false;
 
         state.settings = data.settings || {};
         state.parties = data.parties || [];
@@ -746,6 +774,11 @@
                     <div class="list-left"><div class="list-title">Backup SQLite Database</div><div class="list-sub">Save .db file to phone Downloads</div></div>
                     <div class="list-right">&rsaquo;</div>
                 </div>` : ''}
+                <div class="list-card" id="more-restore">
+                    <div class="list-left"><div class="list-title">Restore / Import Database</div><div class="list-sub">Import a saved .db backup file</div></div>
+                    <div class="list-right">&rsaquo;</div>
+                </div>
+                <input type="file" id="db-restore-input" class="sr-file-input" accept=".db,.sqlite,.sqlite3,application/octet-stream">
                 <div class="list-card" id="more-lock">
                     <div class="list-left"><div class="list-title" style="color:var(--red);">Lock App</div><div class="list-sub">Return to PIN screen</div></div>
                     <div class="list-right">&rsaquo;</div>
@@ -760,6 +793,24 @@
         });
         $('more-backup')?.addEventListener('click', () => {
             window.AccountBookAndroid?.exportSqliteBackup();
+        });
+        $('more-restore')?.addEventListener('click', () => {
+            $('db-restore-input')?.click();
+        });
+        $('db-restore-input')?.addEventListener('change', async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            if (!confirm(`Restore database from "${file.name}"? Current data will be replaced.`)) return;
+            const fd = new FormData();
+            fd.append('db_file', file);
+            try {
+                await api('api/app.php?action=restore_db', { method: 'POST', body: fd });
+                toast('Database restored successfully');
+                await loadBootstrap();
+            } catch (err) {
+                toast(err.message);
+            }
         });
         $('more-lock')?.addEventListener('click', async () => {
             await postJson('api/app.php?action=lock_app', {});
@@ -777,6 +828,10 @@
                 <div class="form-group"><label class="form-label">Address</label><input type="text" name="company_address" class="form-control" value="${esc(s.company_address || '')}"></div>
                 <div class="form-group"><label class="form-label">Currency Symbol</label><input type="text" name="currency_symbol" class="form-control" value="${esc(s.currency_symbol || 'Rs.')}"></div>
                 <div class="form-group"><label class="form-label">New PIN (leave blank to keep current)</label><input type="password" name="new_pin" class="form-control" inputmode="numeric" placeholder="4-12 digits"></div>
+                <div class="form-group" style="display:flex;align-items:center;gap:8px;">
+                    <input type="checkbox" id="set-bio" name="biometric_enabled" value="1" ${(s.biometric_enabled ?? '1') !== '0' ? 'checked' : ''}>
+                    <label for="set-bio" style="font-size:13.5px;font-weight:700;">Enable Fingerprint Unlock</label>
+                </div>
                 <button type="submit" class="btn btn-primary btn-lg">Save Settings</button>
             </form>
         `;
@@ -784,6 +839,7 @@
             e.preventDefault();
             const fd = new FormData(e.target);
             const payload = Object.fromEntries(fd.entries());
+            payload.biometric_enabled = Boolean($('set-bio')?.checked);
             try {
                 await postJson('api/app.php?action=save_settings_full', payload);
                 toast('Settings saved');
@@ -849,6 +905,7 @@
             e.preventDefault();
             const fd = new FormData(e.target);
             const payload = Object.fromEntries(fd.entries());
+            payload.biometric_enabled = Boolean($('set-bio')?.checked);
             payload.action = editEntry ? 'update_entry' : 'add_entry';
             if (editEntry) payload.id = editEntry.id;
             try {

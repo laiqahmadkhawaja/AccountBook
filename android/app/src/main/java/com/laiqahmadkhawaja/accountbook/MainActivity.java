@@ -48,6 +48,8 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
@@ -411,6 +413,44 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public class AndroidBridge {
+        @JavascriptInterface
+        public boolean canUseBiometric() {
+            BiometricManager bm = BiometricManager.from(MainActivity.this);
+            int res = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.BIOMETRIC_WEAK);
+            return res == BiometricManager.BIOMETRIC_SUCCESS;
+        }
+
+        @JavascriptInterface
+        public void authenticateBiometric() {
+            runOnUiThread(() -> {
+                BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                        .setTitle(getString(R.string.app_name))
+                        .setSubtitle("Use fingerprint to unlock")
+                        .setNegativeButtonText("Use PIN")
+                        .build();
+                BiometricPrompt prompt = new BiometricPrompt(
+                        MainActivity.this,
+                        ContextCompat.getMainExecutor(MainActivity.this),
+                        new BiometricPrompt.AuthenticationCallback() {
+                            @Override
+                            public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                                if (webView != null) {
+                                    webView.evaluateJavascript("if(window.onAndroidBiometricSuccess) window.onAndroidBiometricSuccess();", null);
+                                }
+                            }
+
+                            @Override
+                            public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                                if (webView != null && errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON && errorCode != BiometricPrompt.ERROR_USER_CANCELED) {
+                                    webView.evaluateJavascript("if(window.onAndroidBiometricError) window.onAndroidBiometricError(" + JSONObject.quote(errString.toString()) + ");", null);
+                                }
+                            }
+                        }
+                );
+                prompt.authenticate(info);
+            });
+        }
+
         @JavascriptInterface
         public void printPage() {
             runOnUiThread(MainActivity.this::printCurrentPage);

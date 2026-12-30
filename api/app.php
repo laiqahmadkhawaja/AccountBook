@@ -40,6 +40,13 @@ try {
         exit;
     }
 
+    if ($action === 'biometric_unlock') {
+        session_regenerate_id(true);
+        $_SESSION['ab_unlocked'] = true;
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
     if ($action === 'lock_app') {
         $_SESSION['ab_unlocked'] = false;
         unset($_SESSION['ab_unlocked']);
@@ -58,6 +65,7 @@ try {
             'settings' => [
                 'company_name' => $settings['company_name'] ?? 'AccountBook Traders',
                 'company_tagline' => $settings['company_tagline'] ?? '',
+                'biometric_enabled' => $settings['biometric_enabled'] ?? '1',
             ],
         ]);
         exit;
@@ -155,6 +163,9 @@ try {
             if (isset($body['pin_enabled'])) {
                 upsert_setting($pdo, 'pin_enabled', $body['pin_enabled'] ? '1' : '0');
             }
+            if (isset($body['biometric_enabled'])) {
+                upsert_setting($pdo, 'biometric_enabled', $body['biometric_enabled'] ? '1' : '0');
+            }
             if (!empty($body['new_pin'])) {
                 $newPin = trim((string) $body['new_pin']);
                 if (strlen($newPin) < 4) {
@@ -163,6 +174,50 @@ try {
                 upsert_setting($pdo, 'app_pin_hash', password_hash($newPin, PASSWORD_DEFAULT));
             }
             echo json_encode(['ok' => true]);
+            break;
+        }
+
+        case 'restore_db': {
+            if (get_active_db_driver($pdo) !== 'sqlite') {
+                throw new RuntimeException('Database restore is only supported in SQLite / offline mode.');
+            }
+            if (empty($_FILES['db_file']) || ($_FILES['db_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+                throw new RuntimeException('Please select a valid .db backup file.');
+            }
+            $tmpPath = (string) $_FILES['db_file']['tmp_name'];
+            $fp = fopen($tmpPath, 'rb');
+            $header = $fp ? fread($fp, 16) : '';
+            if ($fp) fclose($fp);
+            if ($header !== "SQLite format 3\0") {
+                throw new RuntimeException('Invalid file: not a SQLite 3 database.');
+            }
+
+            // Validate core tables exist in the backup
+            $testPdo = new PDO('sqlite:' . $tmpPath, null, null, [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            ]);
+            $tables = $testPdo->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN);
+            $testPdo = null;
+            foreach (['parties', 'ledger_entries', 'settings'] as $reqTable) {
+                if (!in_array($reqTable, $tables, true)) {
+                    throw new RuntimeException("Backup file is missing required table: {$reqTable}");
+                }
+            }
+
+            $envPath = getenv('APP_SQLITE_PATH');
+            $targetPath = ($envPath !== false && trim($envPath) !== '')
+                ? $envPath
+                : (dirname(__DIR__) . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'accountbook.sqlite');
+
+            $pdo = null;
+            @unlink($targetPath . '-wal');
+            @unlink($targetPath . '-shm');
+            if (!@copy($tmpPath, $targetPath)) {
+                throw new RuntimeException('Failed to write restored database file.');
+            }
+            // Ensure any newer migrations run on the restored DB
+            init_sqlite_pdo(false);
+            echo json_encode(['ok' => true, 'message' => 'Database restored successfully']);
             break;
         }
 
