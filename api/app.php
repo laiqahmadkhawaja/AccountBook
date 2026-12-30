@@ -181,6 +181,31 @@ try {
             break;
         }
 
+        case 'clear_all_data': {
+            $pin = trim((string) ($body['pin'] ?? ''));
+            $bioVerified = !empty($body['biometric_verified']);
+            if (!$bioVerified) {
+                if ($pin === '' || !verify_app_pin($pdo, $pin)) {
+                    throw new RuntimeException('Invalid PIN. Confirmation required to clear all data.');
+                }
+            }
+            $pdo->beginTransaction();
+            try {
+                foreach (['account_transactions', 'ledger_entries', 'accounts', 'parties'] as $tbl) {
+                    $pdo->exec("DELETE FROM {$tbl}");
+                }
+                upsert_setting($pdo, 'initial_seed_done', '1');
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $e;
+            }
+            echo json_encode(['ok' => true, 'message' => 'All data cleared']);
+            break;
+        }
+
         case 'restore_db': {
             if (get_active_db_driver($pdo) !== 'sqlite') {
                 throw new RuntimeException('Database restore is only supported in SQLite / offline mode.');

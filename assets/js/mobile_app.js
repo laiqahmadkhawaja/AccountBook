@@ -852,7 +852,51 @@
                 </div>
                 <button type="submit" class="btn btn-primary btn-lg">Save Settings</button>
             </form>
+            <div class="list-card" style="display:block;margin-top:12px;">
+                <div style="font-size:13.5px;font-weight:800;color:var(--red);margin-bottom:4px;">Danger Zone</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">Remove all parties, ledger entries, accounts, and transactions to start fresh.</div>
+                <button type="button" class="btn btn-danger btn-lg" id="btn-clear-all-data">Empty / Clear All Data</button>
+            </div>
         `;
+        $('btn-clear-all-data')?.addEventListener('click', () => {
+            if (!confirm('Delete ALL parties, ledger entries, and accounts? This cannot be undone.')) return;
+            const canBio = Boolean(window.AccountBookAndroid?.canUseBiometric?.()) && (s.biometric_enabled ?? '0') === '1';
+            if (canBio) {
+                state._pendingBioConfirm = async () => {
+                    try {
+                        await postJson('api/app.php?action=clear_all_data', { biometric_verified: true });
+                        state.selectedPartyId = null;
+                        state.selectedAccountId = null;
+                        toast('All data cleared');
+                        await loadBootstrap();
+                    } catch (err) {
+                        toast(err.message);
+                    }
+                };
+                window.AccountBookAndroid.authenticateBiometric();
+            } else {
+                openModal('Confirm Clear Data', `
+                    <p style="margin:0 0 12px;font-size:13px;color:var(--text-muted);">Enter your current PIN to confirm clearing all data.</p>
+                    <form id="confirm-clear-form">
+                        <div class="form-group"><label class="form-label">Current PIN</label><input type="password" id="cc-pin" class="form-control" inputmode="numeric" required></div>
+                        <button type="submit" class="btn btn-danger btn-lg">Confirm Clear All Data</button>
+                    </form>
+                `);
+                $('confirm-clear-form')?.addEventListener('submit', async (ev) => {
+                    ev.preventDefault();
+                    try {
+                        await postJson('api/app.php?action=clear_all_data', { pin: ($('cc-pin')?.value || '').trim() });
+                        state.selectedPartyId = null;
+                        state.selectedAccountId = null;
+                        closeModal();
+                        toast('All data cleared');
+                        await loadBootstrap();
+                    } catch (err) {
+                        toast(err.message);
+                    }
+                });
+            }
+        });
         $('settings-form')?.addEventListener('submit', async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
@@ -890,10 +934,14 @@
                 <div class="form-group"><label class="form-label">New PIN (4-12 digits, optional)</label><input type="password" id="ob-pin" class="form-control" inputmode="numeric" placeholder="Enter new PIN"></div>
                 <div class="form-group"><label class="form-label">Confirm New PIN</label><input type="password" id="ob-pin2" class="form-control" inputmode="numeric" placeholder="Re-enter new PIN"></div>
                 ${canBio ? `
-                <div class="form-group" style="display:flex;align-items:center;gap:8px;padding:8px 0;">
+                <div class="form-group" style="display:flex;align-items:center;gap:8px;padding:4px 0;">
                     <input type="checkbox" id="ob-bio">
                     <label for="ob-bio" style="font-size:13.5px;font-weight:700;">Enable Fingerprint Unlock</label>
                 </div>` : ''}
+                <div class="form-group" style="display:flex;align-items:center;gap:8px;padding:4px 0 8px;">
+                    <input type="checkbox" id="ob-empty">
+                    <label for="ob-empty" style="font-size:13.5px;font-weight:700;">Start with empty data (clear sample data)</label>
+                </div>
                 <div class="btn-grid-2">
                     <button type="submit" class="btn btn-primary btn-lg">Save &amp; Continue</button>
                     <button type="button" class="btn btn-outline btn-lg" id="ob-skip">Skip</button>
@@ -920,14 +968,20 @@
                 return;
             }
             const wantBio = Boolean($('ob-bio')?.checked);
+            const wantEmpty = Boolean($('ob-empty')?.checked);
             const payload = { onboarding_done: true, biometric_enabled: wantBio };
             if (p1 !== '') payload.new_pin = p1;
 
             const finish = async () => {
                 try {
                     await postJson('api/app.php?action=save_settings_full', payload);
+                    if (wantEmpty) {
+                        await postJson('api/app.php?action=clear_all_data', { biometric_verified: true });
+                        state.selectedPartyId = null;
+                        state.selectedAccountId = null;
+                    }
                     closeModal();
-                    toast('Security setup saved');
+                    toast(wantEmpty ? 'Setup saved & sample data cleared' : 'Security setup saved');
                     await loadBootstrap();
                 } catch (err) {
                     toast(err.message);
