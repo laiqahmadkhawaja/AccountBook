@@ -65,7 +65,8 @@ try {
             'settings' => [
                 'company_name' => $settings['company_name'] ?? 'AccountBook Traders',
                 'company_tagline' => $settings['company_tagline'] ?? '',
-                'biometric_enabled' => $settings['biometric_enabled'] ?? '1',
+                'biometric_enabled' => $settings['biometric_enabled'] ?? '0',
+                'onboarding_done' => $settings['onboarding_done'] ?? '0',
             ],
         ]);
         exit;
@@ -165,6 +166,9 @@ try {
             }
             if (isset($body['biometric_enabled'])) {
                 upsert_setting($pdo, 'biometric_enabled', $body['biometric_enabled'] ? '1' : '0');
+            }
+            if (isset($body['onboarding_done'])) {
+                upsert_setting($pdo, 'onboarding_done', $body['onboarding_done'] ? '1' : '0');
             }
             if (!empty($body['new_pin'])) {
                 $newPin = trim((string) $body['new_pin']);

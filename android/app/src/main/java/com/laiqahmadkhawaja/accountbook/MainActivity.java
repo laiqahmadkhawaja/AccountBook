@@ -750,18 +750,24 @@ public class MainActivity extends AppCompatActivity {
             webView.postDelayed(() -> {
                     try {
                         int contentW = Math.max(1, webView.getWidth());
+                        int viewH = Math.max(1, webView.getHeight());
                         int contentH = targetCssH > 20
                                 ? (int) Math.ceil(targetCssH * webView.getScale())
-                                : Math.max(1, (int) Math.ceil(webView.getContentHeight() * webView.getScale()));
-                        if (contentH <= 1) contentH = Math.max(1, webView.getHeight());
+                                : Math.max(viewH, (int) Math.ceil(webView.getContentHeight() * webView.getScale()));
+                        if (contentH <= 1) contentH = viewH;
 
                         Bitmap fullBmp = Bitmap.createBitmap(contentW, contentH, Bitmap.Config.ARGB_8888);
                         Canvas bmpCanvas = new Canvas(fullBmp);
                         bmpCanvas.drawColor(Color.WHITE);
                         int prevScrollX = webView.getScrollX();
                         int prevScrollY = webView.getScrollY();
-                        webView.scrollTo(0, 0);
-                        webView.draw(bmpCanvas);
+                        for (int sy = 0; sy < contentH; sy += viewH) {
+                            webView.scrollTo(0, sy);
+                            bmpCanvas.save();
+                            bmpCanvas.translate(0, sy);
+                            webView.draw(bmpCanvas);
+                            bmpCanvas.restore();
+                        }
                         webView.scrollTo(prevScrollX, prevScrollY);
 
                         if ("share_image".equals(mode)) {

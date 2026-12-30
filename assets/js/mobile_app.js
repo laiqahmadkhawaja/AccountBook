@@ -213,6 +213,12 @@
         });
 
         window.onAndroidBiometricSuccess = async () => {
+            if (typeof state._pendingBioConfirm === 'function') {
+                const cb = state._pendingBioConfirm;
+                state._pendingBioConfirm = null;
+                await cb();
+                return;
+            }
             try {
                 await postJson('api/app.php?action=biometric_unlock', {});
                 state.pinBuffer = '';
@@ -225,7 +231,14 @@
         };
 
         window.onAndroidBiometricError = (msg) => {
-            if (msg) $('pin-error-msg').textContent = msg;
+            state._pendingBioConfirm = null;
+            if (msg) {
+                if (!$('pin-lock-screen').classList.contains('hidden')) {
+                    $('pin-error-msg').textContent = msg;
+                } else {
+                    toast(msg);
+                }
+            }
         };
 
         // Support physical keyboard when PIN screen is visible
@@ -293,7 +306,7 @@
             renderPinDots();
             $('splash-loader').classList.add('fade-out');
 
-            const bioEnabled = (data.settings.biometric_enabled ?? '1') !== '0';
+            const bioEnabled = (data.settings.biometric_enabled ?? '0') === '1';
             const canBio = Boolean(window.AccountBookAndroid && typeof window.AccountBookAndroid.canUseBiometric === 'function' && window.AccountBookAndroid.canUseBiometric());
             $('pin-biometric-btn')?.classList.toggle('hidden', !(bioEnabled && canBio));
             if (bioEnabled && canBio && !state._bioPrompted) {
@@ -322,6 +335,11 @@
         $('splash-app-sub').textContent = state.settings.company_tagline || '';
         $('splash-loader').classList.add('fade-out');
         render();
+
+        if ((state.settings.onboarding_done ?? '0') !== '1' && !state._onboardingShown) {
+            state._onboardingShown = true;
+            openFirstRunSecurityModal();
+        }
     }
 
     async function render() {
@@ -829,7 +847,7 @@
                 <div class="form-group"><label class="form-label">Currency Symbol</label><input type="text" name="currency_symbol" class="form-control" value="${esc(s.currency_symbol || 'Rs.')}"></div>
                 <div class="form-group"><label class="form-label">New PIN (leave blank to keep current)</label><input type="password" name="new_pin" class="form-control" inputmode="numeric" placeholder="4-12 digits"></div>
                 <div class="form-group" style="display:flex;align-items:center;gap:8px;">
-                    <input type="checkbox" id="set-bio" name="biometric_enabled" value="1" ${(s.biometric_enabled ?? '1') !== '0' ? 'checked' : ''}>
+                    <input type="checkbox" id="set-bio" name="biometric_enabled" value="1" ${(s.biometric_enabled ?? '0') === '1' ? 'checked' : ''}>
                     <label for="set-bio" style="font-size:13.5px;font-weight:700;">Enable Fingerprint Unlock</label>
                 </div>
                 <button type="submit" class="btn btn-primary btn-lg">Save Settings</button>
@@ -839,13 +857,88 @@
             e.preventDefault();
             const fd = new FormData(e.target);
             const payload = Object.fromEntries(fd.entries());
-            payload.biometric_enabled = Boolean($('set-bio')?.checked);
-            try {
-                await postJson('api/app.php?action=save_settings_full', payload);
-                toast('Settings saved');
-                await loadBootstrap();
-            } catch (err) {
-                toast(err.message);
+            const wantBio = Boolean($('set-bio')?.checked);
+            const wasBio = (s.biometric_enabled ?? '0') === '1';
+            payload.biometric_enabled = wantBio;
+
+            const doSave = async () => {
+                try {
+                    await postJson('api/app.php?action=save_settings_full', payload);
+                    toast('Settings saved');
+                    await loadBootstrap();
+                } catch (err) {
+                    toast(err.message);
+                }
+            };
+
+            if (wantBio && !wasBio && window.AccountBookAndroid?.canUseBiometric?.()) {
+                state._pendingBioConfirm = doSave;
+                window.AccountBookAndroid.authenticateBiometric();
+            } else {
+                await doSave();
+            }
+        });
+    }
+
+    function openFirstRunSecurityModal() {
+        const canBio = Boolean(window.AccountBookAndroid && typeof window.AccountBookAndroid.canUseBiometric === 'function' && window.AccountBookAndroid.canUseBiometric());
+        openModal('Security Setup', `
+            <p style="margin:0 0 12px;font-size:13px;color:var(--text-muted);">
+                Change your default PIN (1234) and optionally enable Fingerprint Unlock.
+            </p>
+            <form id="onboard-sec-form">
+                <div class="form-group"><label class="form-label">New PIN (4-12 digits, optional)</label><input type="password" id="ob-pin" class="form-control" inputmode="numeric" placeholder="Enter new PIN"></div>
+                <div class="form-group"><label class="form-label">Confirm New PIN</label><input type="password" id="ob-pin2" class="form-control" inputmode="numeric" placeholder="Re-enter new PIN"></div>
+                ${canBio ? `
+                <div class="form-group" style="display:flex;align-items:center;gap:8px;padding:8px 0;">
+                    <input type="checkbox" id="ob-bio">
+                    <label for="ob-bio" style="font-size:13.5px;font-weight:700;">Enable Fingerprint Unlock</label>
+                </div>` : ''}
+                <div class="btn-grid-2">
+                    <button type="submit" class="btn btn-primary btn-lg">Save &amp; Continue</button>
+                    <button type="button" class="btn btn-outline btn-lg" id="ob-skip">Skip</button>
+                </div>
+            </form>
+        `);
+
+        $('ob-skip')?.addEventListener('click', async () => {
+            await postJson('api/app.php?action=save_settings_full', { onboarding_done: true, biometric_enabled: false });
+            closeModal();
+            await loadBootstrap();
+        });
+
+        $('onboard-sec-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const p1 = ($('ob-pin')?.value || '').trim();
+            const p2 = ($('ob-pin2')?.value || '').trim();
+            if (p1 !== '' && p1.length < 4) {
+                toast('PIN must be at least 4 digits');
+                return;
+            }
+            if (p1 !== p2) {
+                toast('PINs do not match');
+                return;
+            }
+            const wantBio = Boolean($('ob-bio')?.checked);
+            const payload = { onboarding_done: true, biometric_enabled: wantBio };
+            if (p1 !== '') payload.new_pin = p1;
+
+            const finish = async () => {
+                try {
+                    await postJson('api/app.php?action=save_settings_full', payload);
+                    closeModal();
+                    toast('Security setup saved');
+                    await loadBootstrap();
+                } catch (err) {
+                    toast(err.message);
+                }
+            };
+
+            if (wantBio && canBio) {
+                state._pendingBioConfirm = finish;
+                window.AccountBookAndroid.authenticateBiometric();
+            } else {
+                await finish();
             }
         });
     }
