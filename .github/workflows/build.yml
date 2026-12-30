@@ -153,15 +153,33 @@ jobs:
           cp version.json android/app/src/main/assets/www/ota_version.json
           (cd android/app/src/main/assets/www && zip -r "${GITHUB_WORKSPACE}/www-update.zip" .)
 
-      - name: Build Debug APK
+      - name: Cache Release Keystore
+        id: cache-keystore
+        uses: actions/cache@v4
+        with:
+          path: android/app/release.keystore
+          key: accountbook-release-keystore-v1
+
+      - name: Generate Release Keystore (Once)
+        if: steps.cache-keystore.outputs.cache-hit != 'true'
+        run: |
+          keytool -genkeypair -v \
+            -keystore android/app/release.keystore \
+            -alias app_release \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "AppRelease2026!" \
+            -keypass "AppRelease2026!" \
+            -dname "CN=AccountBook, OU=Mobile, O=AccountBook, L=Lahore, ST=Punjab, C=PK"
+
+      - name: Build Release APK
         working-directory: android
-        run: gradle assembleDebug -PVERSION_CODE=${{ github.run_number }} --no-daemon
+        run: gradle assembleRelease -PVERSION_CODE=${{ github.run_number }} --no-daemon
 
       - name: Upload AccountBook APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: AccountBook-Offline-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
 
       - name: Publish Rolling OTA Release (latest)
@@ -172,6 +190,6 @@ jobs:
           prerelease: true
           make_latest: true
           files: |
-            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/release/app-release.apk
             www-update.zip
             version.json

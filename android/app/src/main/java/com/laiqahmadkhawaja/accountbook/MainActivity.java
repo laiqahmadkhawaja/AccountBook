@@ -82,7 +82,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String BASE_URL = "http://127.0.0.1:" + PORT + "/";
     private static final String OTA_VERSION_URL = "https://github.com/laiqahmadkhawaja/AccountBook/releases/download/latest/version.json";
     private static final String OTA_ZIP_URL = "https://github.com/laiqahmadkhawaja/AccountBook/releases/download/latest/www-update.zip";
-    private static final String OTA_APK_URL = "https://github.com/laiqahmadkhawaja/AccountBook/releases/download/latest/app-debug.apk";
+    private static final String OTA_APK_URL = "https://github.com/laiqahmadkhawaja/AccountBook/releases/download/latest/app-release.apk";
 
     private WebView webView;
     private LinearLayout loadingLayout;
@@ -91,6 +91,7 @@ public class MainActivity extends AppCompatActivity {
     private PermissionRequest pendingWebPermissionRequest;
     private ValueCallback<Uri[]> fileUploadCallback;
     private ActivityResultLauncher<Intent> fileChooserLauncher;
+    private File pendingApkInstall = null;
     private final StringBuilder phpLog = new StringBuilder();
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -588,6 +589,20 @@ public class MainActivity extends AppCompatActivity {
             File dbFile = new File(getFilesDir(), "accountbook.db");
             File tmpDir = getCacheDir();
 
+            // Clear PHP session files & cookies on cold start (full close -> auto-lock, Recents -> stays unlocked)
+            File[] cachedFiles = tmpDir.listFiles();
+            if (cachedFiles != null) {
+                for (File f : cachedFiles) {
+                    if (f.isFile() && f.getName().startsWith("sess_")) {
+                        f.delete();
+                    }
+                }
+            }
+            runOnUiThread(() -> {
+                CookieManager.getInstance().removeSessionCookies(null);
+                CookieManager.getInstance().flush();
+            });
+
             SharedPreferences prefs = getSharedPreferences("accountbook_prefs", MODE_PRIVATE);
             long currentVersion = getInstalledVersionCode();
             long extractedVersion = prefs.getLong("extracted_version", -1);
@@ -887,9 +902,21 @@ public class MainActivity extends AppCompatActivity {
         }).start();
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingApkInstall != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && getPackageManager().canRequestPackageInstalls()) {
+            File toInstall = pendingApkInstall;
+            pendingApkInstall = null;
+            installApkFile(toInstall);
+        }
+    }
+
     private void installApkFile(File apkFile) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(this, "Please allow 'Install unknown apps' for AccountBook, then tap Install again.", Toast.LENGTH_LONG).show();
+            pendingApkInstall = apkFile;
+            Toast.makeText(this, "Please allow 'Install unknown apps' for AccountBook", Toast.LENGTH_LONG).show();
             Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
             startActivity(permIntent);
             return;
