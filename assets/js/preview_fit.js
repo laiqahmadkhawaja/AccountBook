@@ -11,14 +11,18 @@
         target.style.maxWidth = '';
 
         const isBill = target.classList.contains('excel-sheet');
-        const fixedW = isBill ? 840 : 940;
-        const vw = Math.max(280, window.innerWidth - 16);
+        const baseW = isBill ? 840 : 940;
+        const bodyCs = getComputedStyle(document.body);
+        const bodyPad = parseFloat(bodyCs.paddingLeft || '0') + parseFloat(bodyCs.paddingRight || '0');
+        const vw = Math.max(260, document.documentElement.clientWidth - bodyPad - 8);
 
         target.style.maxWidth = 'none';
-        target.style.width = fixedW + 'px';
+        target.style.width = baseW + 'px';
+        const actualW = Math.max(baseW, target.scrollWidth);
+        target.style.width = actualW + 'px';
 
-        if (vw < fixedW) {
-            target.style.zoom = String(vw / fixedW);
+        if (vw < actualW) {
+            target.style.zoom = String(vw / actualW);
         }
     }
 
