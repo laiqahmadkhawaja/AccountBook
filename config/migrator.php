@@ -34,7 +34,15 @@ function run_migrations(PDO $pdo, string $migrationsDir): void
         return;
     }
 
-    $files = glob($migrationsDir . DIRECTORY_SEPARATOR . '*.php') ?: [];
+    $files = [];
+    $entries = scandir($migrationsDir);
+    if ($entries !== false) {
+        foreach ($entries as $entry) {
+            if (substr($entry, -4) === '.php' && is_file($migrationsDir . DIRECTORY_SEPARATOR . $entry)) {
+                $files[] = $migrationsDir . DIRECTORY_SEPARATOR . $entry;
+            }
+        }
+    }
     sort($files, SORT_STRING);
 
     $appliedStmt = $pdo->query('SELECT version FROM schema_migrations');
